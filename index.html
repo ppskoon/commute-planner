@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Commute planner</title>
+<meta name="theme-color" content="#00463c">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f6f4,#0c1412);--card:light-dark(#fff,#15211e);--ink:light-dark(#10201c,#e8f0ec);--mute:light-dark(#5d6d68,#94a6a0);
+--line:light-dark(#dde4e1,#263632);--brand:#00463c;--lime:#e6f5c8;--bad:#e0442c;--warn:#c77700;--ok:#1d8a5a;
+--rail:#2a58c9;--tram:#c2185b;--bus:#7a5bc7;--walk:#8a9a95;--bike:#1d8a5a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;margin:0;line-height:1.1}
+header{background:var(--brand);color:#fff;padding:18px 16px 0}
+header .in{max-width:760px;margin:auto}
+header h1{font-size:26px}
+header p{margin:4px 0 12px;color:var(--lime);font-size:14px}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav button{flex:none;background:none;border:0;color:#cfe3dc;padding:12px 14px;min-height:44px;border-bottom:3px solid transparent;cursor:pointer;font-weight:600;white-space:nowrap}
+nav button[aria-selected=true]{color:#fff;border-color:var(--lime)}
+main{max-width:760px;margin:auto;padding:16px}
+section[hidden]{display:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+label{font-size:13px;color:var(--mute);display:block;margin-bottom:4px;font-weight:500}
+input,select{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #5fb89a;outline-offset:2px}
+.btn{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.btn.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
+.chip{min-height:40px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:14px;font-weight:500}
+.chip[aria-pressed=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
+.ac{position:relative}
+.ac ul{position:absolute;z-index:5;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0003;max-height:280px;overflow:auto}
+.ac li{padding:10px;border-radius:8px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.ac li:hover,.ac li[aria-selected=true]{background:var(--bg)}
+.ac small{color:var(--mute)}
+.muted{color:var(--mute)}.small{font-size:13px}
+.trip{cursor:pointer;display:block;width:100%;text-align:start}
+.trip:hover{border-color:#5fb89a}
+.times{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.times b{font:700 22px "Inter Tight",sans-serif}
+.bar{display:flex;height:26px;border-radius:7px;overflow:hidden;margin:10px 0 6px;gap:2px}
+.bar span{display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:600;overflow:hidden;white-space:nowrap}
+.legs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;color:#fff;font-weight:600;font-size:13px}
+.late{color:var(--bad);font-weight:600}.ontime{color:var(--ok)}
+.strike{text-decoration:line-through;color:var(--mute);font-weight:400}
+.tag{display:inline-block;padding:1px 7px;border-radius:6px;font-size:12px;font-weight:600;background:var(--bg);border:1px solid var(--line)}
+.tag.bad{background:var(--bad);color:#fff;border-color:var(--bad)}
+.tag.warn{background:var(--warn);color:#fff;border-color:var(--warn)}
+.tag.best{background:var(--lime);color:var(--brand);border-color:var(--lime)}
+.leave{font:700 30px/1 "Inter Tight",sans-serif}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.dep{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer;background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:start}
+.dep:hover{background:var(--bg)}
+.plat{min-width:38px;text-align:center;font-weight:700;border:2px solid currentColor;border-radius:8px;padding:2px 6px}
+.plat.chg{color:var(--bad)}
+dialog{border:0;padding:0;border-radius:16px;width:min(680px,100% - 24px);max-height:calc(100% - 24px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0008}
+.dh{position:sticky;top:0;background:var(--brand);color:#fff;padding:14px 16px;display:flex;gap:8px;align-items:center;z-index:2}
+.dh .btn{background:transparent;color:#fff;border-color:#ffffff55}
+.db{padding:12px 16px 20px}
+.stops{list-style:none;margin:8px 0 0;padding:0;position:relative}
+.stops li{display:grid;grid-template-columns:52px 20px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:36px}
+.stops .dot{width:12px;height:12px;border-radius:50%;border:3px solid var(--c);background:var(--card);justify-self:center;position:relative;z-index:1}
+.stops li.key .dot{background:var(--c);width:16px;height:16px}
+.stops li.key{font-weight:700}
+.stops li.past{opacity:.55}
+.stops li.off{opacity:.45}
+.stops::before{content:"";position:absolute;left:69px;top:18px;bottom:18px;width:4px;background:var(--c);border-radius:2px;opacity:.5}
+.leg{border-left:4px solid var(--c);padding:6px 0 6px 12px;margin:10px 0}
+.transfer{color:var(--mute);font-size:14px;padding:6px 0 6px 16px}
+.err{background:#e0442c18;border:1px solid var(--bad);border-radius:10px;padding:10px 12px}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--brand);border-radius:50%;animation:s 1s linear infinite;vertical-align:middle}
+@keyframes s{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+svg.i{width:16px;height:16px;fill:currentColor;flex:none}
+.icd{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 4px;border:0;border-bottom:1px solid var(--line);background:none;width:100%;text-align:start;cursor:pointer}
+.icd:hover{background:var(--bg)}
+.icd .t{font:700 24px/1 "Inter Tight",sans-serif}
+.icd .was{font-size:13px;color:var(--mute);text-decoration:line-through}
+.icd.canc .t{text-decoration:line-through;color:var(--mute)}
+.foot{font-size:12px;color:var(--mute);text-align:center;padding:20px 16px 40px}
+.foot a{color:inherit}
+</style>
+</head>
+<body>
+<header><div class="in">
+<h1>Commute planner</h1>
+<p id="sub">Trains, trams and bike, with live delays and platforms</p>
+<nav role="tablist">
+<button role="tab" data-v="icd" aria-selected="true">My trains</button>
+<button role="tab" data-v="commute" aria-selected="false">My commute</button>
+<button role="tab" data-v="plan" aria-selected="false">Plan a trip</button>
+<button role="tab" data-v="board" aria-selected="false">Departures</button>
+<button role="tab" data-v="setup" aria-selected="false">Settings</button>
+</nav></div></header>
+
+<main>
+<section id="v-icd">
+<div class="row" style="justify-content:space-between;margin-bottom:12px">
+<div class="row">
+<button class="chip" id="icdA" aria-pressed="true">Morning</button>
+<button class="chip" id="icdR" aria-pressed="false">Afternoon</button>
+</div>
+<div class="row"><span class="small muted" id="icdUpd"></span><button class="btn" id="icdRefresh">Refresh</button></div>
+</div>
+<div class="row" style="margin-bottom:12px"><button class="chip" id="icdDir" aria-pressed="true">Only trains to my destination</button></div>
+<div class="card" id="icdOut"></div>
+</section>
+
+<section id="v-commute" hidden>
+<div class="row" style="justify-content:space-between;margin-bottom:12px">
+<div class="row">
+<button class="chip" id="dirOut" aria-pressed="true">To work</button>
+<button class="chip" id="dirBack" aria-pressed="false">To home</button>
+</div>
+<div class="row"><span class="small muted" id="upd"></span><button class="btn" id="refresh">Refresh</button></div>
+</div>
+<div id="commuteOut"></div>
+</section>
+
+<section id="v-plan" hidden>
+<form class="card" id="planForm">
+<div class="ac"><label for="pFrom">From</label><input id="pFrom" autocomplete="off" placeholder="Station, stop or address"></div>
+<div class="row" style="justify-content:flex-end;margin:6px 0"><button type="button" class="chip" id="swap">⇅ Swap</button></div>
+<div class="ac"><label for="pTo">To</label><input id="pTo" autocomplete="off" placeholder="Station, stop or address"></div>
+<div class="row" style="margin-top:10px">
+<div style="width:150px"><label for="pWhen">When</label><select id="pWhen"><option value="dep">Depart at</option><option value="arr">Arrive by</option></select></div>
+<div class="grow"><label for="pTime">Time</label><input id="pTime" type="datetime-local"></div>
+</div>
+<label style="margin-top:10px">Travel by</label>
+<div class="row" id="pModes">
+<button type="button" class="chip" data-m="RAIL" aria-pressed="true">Train</button>
+<button type="button" class="chip" data-m="TRAM,SUBWAY" aria-pressed="true">Tram / metro</button>
+<button type="button" class="chip" data-m="BUS,COACH" aria-pressed="true">Bus</button>
+<button type="button" class="chip" data-m="FERRY" aria-pressed="false">Ferry</button>
+</div>
+<div class="row" style="margin-top:8px">
+<div class="grow"><label for="pAccess">To the first stop</label><select id="pAccess"><option value="WALK">Walk</option><option value="BIKE">Bike</option></select></div>
+</div>
+<div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">Plan</button></div>
+</form>
+<div id="planOut"></div>
+</section>
+
+<section id="v-board" hidden>
+<div class="card">
+<div class="row" id="boardPins" style="margin-bottom:10px"></div>
+<div class="ac"><label for="bStop">Stop or station</label><input id="bStop" autocomplete="off" placeholder="e.g. Utrecht Centraal, Leidseplein"></div>
+<div class="row" style="margin-top:10px" id="bModes">
+<button type="button" class="chip" data-f="all" aria-pressed="true">All</button>
+<button type="button" class="chip" data-f="rail" aria-pressed="false">Trains</button>
+<button type="button" class="chip" data-f="tram" aria-pressed="false">Trams / metro</button>
+<button type="button" class="chip" data-f="bus" aria-pressed="false">Buses</button>
+</div>
+</div>
+<div class="card" id="boardOut"><p class="muted">Pick a stop to see live departures.</p></div>
+</section>
+
+<section id="v-setup" hidden>
+<form class="card" id="setForm">
+<h2 style="font-size:20px;margin-bottom:12px">Your commute</h2>
+<div class="ac"><label for="sHome">Home (address)</label><input id="sHome" autocomplete="off" placeholder="Street and number, town"></div>
+<div class="ac" style="margin-top:10px"><label for="sWork">Work (address or station)</label><input id="sWork" autocomplete="off" placeholder="Street and number, town"></div>
+<div class="ac" style="margin-top:10px"><label for="sStation">Station you cycle to</label><input id="sStation" autocomplete="off" placeholder="e.g. Utrecht Centraal"></div>
+<div class="ac" style="margin-top:10px"><label for="sTram">Your tram stop (for the departures board)</label><input id="sTram" autocomplete="off" placeholder="Optional"></div>
+<div class="row" style="margin-top:10px">
+<div class="grow"><label for="sBike">Bike to station (min)</label><input id="sBike" type="number" min="1" max="60" value="10"></div>
+<div class="grow"><label for="sPark">Parking + walk to platform (min)</label><input id="sPark" type="number" min="0" max="20" value="4"></div>
+</div>
+<div class="row" style="margin-top:10px">
+<div class="grow"><label for="sOptions">Options to show</label>
+<select id="sOptions"><option value="both">Show tram + train and bike + train</option><option value="tram">Only tram + train</option><option value="bike">Only bike + train</option></select></div>
+</div>
+<h2 style="font-size:20px;margin:22px 0 4px">My trains (first screen)</h2>
+<p class="small muted" style="margin:0 0 10px">Live departures from your morning station before the switch time, and from your afternoon station after it.</p>
+<div class="ac"><label for="sMorn">Morning: departures from</label><input id="sMorn" autocomplete="off" placeholder="Station"></div>
+<div class="ac" style="margin-top:10px"><label for="sAft">Afternoon: departures from</label><input id="sAft" autocomplete="off" placeholder="Station"></div>
+<div class="row" style="margin-top:10px">
+<div class="grow"><label for="sSwitch">Switch to afternoon at</label><input id="sSwitch" type="time" value="12:00"></div>
+<div class="grow"><label for="sTrainType">Which trains</label><select id="sTrainType"><option value="icd">Only Intercity Direct</option><option value="all">All trains</option></select></div>
+</div>
+<div class="row" style="margin-top:14px"><button class="btn pri grow" type="submit">Save</button></div>
+<p class="small muted" id="setMsg" role="status"></p>
+</form>
+<div class="card small muted">Settings stay in this browser only. Data: <a href="https://transitous.org">Transitous</a> open journey planner (NS, GVB, HTM, RET, U-OV and other operators, with realtime where the operator publishes it).</div>
+</section>
+</main>
+<p class="foot">Not affiliated with NS or any operator. Live data via <a href="https://transitous.org">Transitous</a>; check the station screens for last-minute platform changes.</p>
+
+<dialog id="dlg"><div class="dh"><h2 id="dTitle" class="grow" style="font-size:18px"></h2><button class="btn" id="dClose">Close</button></div><div class="db" id="dBody"></div></dialog>
+
+<script>
+{
+const API='https://api.transitous.org/api/v1/';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('cp.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('cp.'+k,JSON.stringify(v))}catch{}}};
+
+/* ---------- API ---------- */
+async function api(path,params){
+  const u=new URL(API+path);
+  for(const[k,v]of Object.entries(params))if(v!==undefined&&v!==null&&v!=='')u.searchParams.set(k,v);
+  const r=await fetch(u);
+  if(!r.ok){let m='';try{m=(await r.json()).error||''}catch{}throw new Error(`Planner returned ${r.status}${m?': '+m:''}`)}
+  return r.json();
+}
+const placeParam=p=>p.type==='STOP'&&p.id?p.id:`${p.lat},${p.lon}`;
+
+/* ---------- formatting ---------- */
+const hm=t=>t?new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}):'';
+const mins=(a,b)=>Math.round((new Date(a)-new Date(b))/60000);
+const dur=s=>{const m=Math.round(s/60);return m<60?`${m} min`:`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} h`};
+const kind=m=>{m=m||'';if(/RAIL|LONG_DISTANCE|HIGHSPEED|TRAIN/.test(m))return'rail';if(/TRAM/.test(m))return'tram';if(/SUBWAY|METRO/.test(m))return'metro';if(/BUS|COACH/.test(m))return'bus';if(/FERRY/.test(m))return'ferry';if(/BIKE/.test(m))return'bike';if(/WALK|FOOT/.test(m))return'walk';return'other'};
+const COL={rail:'var(--rail)',tram:'var(--tram)',metro:'#d35400',bus:'var(--bus)',ferry:'#0a7ea4',bike:'var(--bike)',walk:'var(--walk)',other:'#666'};
+const NAME={rail:'Train',tram:'Tram',metro:'Metro',bus:'Bus',ferry:'Ferry',bike:'Bike',walk:'Walk',other:'Transit'};
+const ICON={
+rail:'<path d="M12 2c-4 0-8 .5-8 4v9.5A3.5 3.5 0 0 0 7.5 19L6 20.5v.5h2.2l2-2h3.6l2 2H18v-.5L16.5 19a3.5 3.5 0 0 0 3.5-3.5V6c0-3.5-4-4-8-4zM7.5 17a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3.5-7H6V6h5v4zm2 0V6h5v4h-5zm3.5 7a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/>',
+tram:'<path d="M13 5l.75-1.5H17V2H7v1.5h4.75L11 5c-3.13.09-6 .73-6 3.5V17c0 1.5 1.11 2.73 2.55 2.95L6 21.5v.5h2.23l2-2H14l2 2h2v-.5L16.5 20h-.08c1.69 0 2.58-1.37 2.58-3V8.5c0-2.77-2.87-3.41-6-3.5zM12 18a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5-5H7V9h10v4z"/>',
+bus:'<path d="M4 16c0 .88.39 1.67 1 2.22V20a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h8v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm9 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm1.5-6H6V6h12v5z"/>',
+walk:'<path d="M13.5 5.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3A7.3 7.3 0 0 0 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6a2 2 0 0 0-1.7-1c-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7"/>',
+bike:'<path d="M15.5 5.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 12a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 8.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7zm5.8-10l2.4-2.4.8.8A7 7 0 0 0 19 11V9a5 5 0 0 1-3.6-1.5l-1.9-1.9a2 2 0 0 0-1.4-.6c-.6 0-1.1.2-1.4.6L7.8 8.4a2 2 0 0 0-.6 1.4c0 .6.2 1.1.6 1.4L11 14v5h2v-6.2l-2.2-2.3zM19 12a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 8.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/>'};
+ICON.metro=ICON.tram;ICON.ferry=ICON.bus;ICON.other=ICON.bus;
+const ico=k=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]||ICON.other}</svg>`;
+const norm=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const lineName=l=>l.displayName||l.routeShortName||l.tripShortName||l.routeLongName||'';
+const delayHtml=(rt,sched,cancelled)=>{
+  if(cancelled)return`<span class="tag bad">Cancelled</span>`;
+  if(!rt||!sched)return'';
+  const d=mins(rt,sched);
+  return d>=1?`<span class="late">Delayed, departs ${hm(rt)}</span>`:'';
+};
+const timeHtml=(rt,sched,cancelled)=>{
+  const d=rt&&sched?mins(rt,sched):0;
+  if(cancelled)return`<span class="strike">${hm(sched||rt)}</span>`;
+  if(d>=1)return`<span class="strike">${hm(sched)}</span> <span class="late">${hm(rt)}</span>`;
+  return hm(rt||sched);
+};
+const platHtml=(track,sched)=>!track&&!sched?'':`<span class="tag${sched&&track&&track!==sched?' warn':''}" title="${sched&&track!==sched?'Platform changed from '+esc(sched):'Platform'}">Pl. ${esc(track||sched)}${sched&&track&&track!==sched?` <s>${esc(sched)}</s>`:''}</span>`;
+const loading=t=>`<div class="card"><span class="spin"></span> <span class="muted">${esc(t)}</span></div>`;
+const errBox=e=>`<div class="err"><b>Could not load data.</b> ${esc(e.message||e)}<br><span class="small">Check your connection; the open planner may also be briefly unavailable.</span></div>`;
+
+/* ---------- autocomplete ---------- */
+function autocomplete(inp,key,onPick,stopsOnly){
+  let ul,items=[],sel=-1,timer,ctl;
+  const saved=store.get(key);if(saved)inp.value=saved.name,inp._place=saved;
+  const close=()=>{ul?.remove();ul=null;sel=-1};
+  const pick=p=>{inp.value=p.name;inp._place=p;close();onPick?.(p)};
+  const render=()=>{
+    close();if(!items.length)return;
+    ul=document.createElement('ul');ul.setAttribute('role','listbox');
+    ul.innerHTML=items.map((p,i)=>`<li role="option" aria-selected="${i===sel}" data-i="${i}">${ico(p.type==='STOP'?(p.modes?.some(m=>kind(m)==='rail')?'rail':(p.modes?.length?kind(p.modes[0]):'rail')):'walk')}<span>${esc(p.name)}<br><small>${esc([p.type==='STOP'?'Stop':'Address',p.areas?.map(a=>a.name).filter(Boolean).slice(-2).join(', ')||''].filter(Boolean).join(' · '))}</small></span></li>`).join('');
+    ul.addEventListener('mousedown',e=>{const li=e.target.closest('li');if(li){e.preventDefault();pick(items[+li.dataset.i])}});
+    inp.parentElement.appendChild(ul);
+  };
+  inp.addEventListener('input',()=>{
+    inp._place=null;clearTimeout(timer);
+    const q=inp.value.trim();if(q.length<2){close();return}
+    timer=setTimeout(async()=>{
+      ctl?.abort();ctl=new AbortController();
+      try{
+        const u=new URL(API+'geocode');u.searchParams.set('text',q);u.searchParams.set('language','nl');if(stopsOnly)u.searchParams.set('type','STOP');
+        const r=await fetch(u,{signal:ctl.signal});const d=await r.json();
+        const seen=new Set();
+        items=(Array.isArray(d)?d:[]).filter(p=>(p.type!=='ADDRESS'||!stopsOnly)&&!seen.has(p.id||p.name)&&seen.add(p.id||p.name)).slice(0,8)
+          .map(p=>({name:p.name+(p.type==='ADDRESS'&&p.houseNumber&&!String(p.name).includes(p.houseNumber)?' '+p.houseNumber:''),id:p.id,lat:p.lat,lon:p.lon,type:p.type,modes:p.modes,areas:p.areas}));
+        sel=-1;render();
+      }catch(e){if(e.name!=='AbortError')close()}
+    },220);
+  });
+  inp.addEventListener('keydown',e=>{
+    if(!ul)return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel=(sel+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;render()}
+    else if(e.key==='Enter'&&sel>=0){e.preventDefault();pick(items[sel])}
+    else if(e.key==='Escape')close();
+  });
+  inp.addEventListener('blur',()=>setTimeout(close,150));
+}
+
+/* ---------- itinerary rendering ---------- */
+const transitLegs=it=>it.legs.filter(l=>!['walk','bike'].includes(kind(l.mode)));
+function itinCard(it,i,extra=''){
+  const legs=it.legs,total=legs.reduce((s,l)=>s+(l.duration||0),0)||1;
+  const tl=transitLegs(it);
+  const first=tl[0],last=tl[tl.length-1];
+  const depDelay=first?delayHtml(first.from.departure,first.from.scheduledDeparture,first.cancelled):'';
+  const cancelled=it.legs.some(l=>l.cancelled||l.from?.cancelled||l.to?.cancelled);
+  return`<button class="card trip" data-i="${i}">
+  ${extra}
+  <div class="times"><span><b>${hm(it.startTime)} → ${hm(it.endTime)}</b> ${depDelay}</span><span class="muted">${dur(it.duration)} · ${it.transfers} ${it.transfers===1?'transfer':'transfers'}</span></div>
+  <div class="bar">${legs.map(l=>{const k=kind(l.mode);return`<span style="flex:${Math.max(l.duration||0,total*.04)};background:${COL[k]}" title="${NAME[k]}">${k==='walk'||k==='bike'?ico(k):esc(lineName(l)||NAME[k])}</span>`}).join('')}</div>
+  <div class="legs">${tl.map((l,j)=>`${j?'<span class="muted">›</span>':''}<span class="pill" style="background:${COL[kind(l.mode)]}">${ico(kind(l.mode))} ${esc(lineName(l)||NAME[kind(l.mode)])}</span>`).join('')}
+  ${first?`<span class="muted small">from ${esc(first.from.name)}</span> ${platHtml(first.from.track,first.from.scheduledTrack)}`:''}
+  ${cancelled?'<span class="tag bad">Part cancelled</span>':''}</div>
+  </button>`;
+}
+
+function stopRows(leg,full){
+  // full: trip legs (with all stops); leg: user's leg (from/to boarding stops)
+  const c=COL[kind(leg.mode)];
+  const now=Date.now();
+  const src=full||leg;
+  const all=[src.from,...(src.intermediateStops||[]),src.to];
+  let inRange=!full;
+  return`<ul class="stops" style="--c:${c}">${all.map((s,idx)=>{
+    const isFrom=full?norm(s.name)===norm(leg.from.name)&&(!leg.from.stopId||s.stopId===leg.from.stopId):idx===0;
+    const isTo=full?norm(s.name)===norm(leg.to.name)&&(!leg.to.stopId||s.stopId===leg.to.stopId):idx===all.length-1;
+    if(full&&isFrom)inRange=true;
+    const key=isFrom||isTo;
+    const off=full&&!inRange;
+    const t=s.departure||s.arrival, st=s.scheduledDeparture||s.scheduledArrival;
+    const past=t&&new Date(t)<now;
+    const row=`<li class="${key?'key':''} ${past?'past':''} ${off?'off':''}"><span>${timeHtml(t,st,s.cancelled)}</span><span class="dot"></span><span>${esc(s.name)}${s.cancelled?' <span class="tag bad">No stop</span>':''}</span><span>${platHtml(s.track,s.scheduledTrack)}</span></li>`;
+    if(full&&isTo)inRange=false;
+    return row;
+  }).join('')}</ul>`;
+}
+
+async function legDetail(leg){
+  const k=kind(leg.mode);
+  const id=`lg${Math.random().toString(36).slice(2)}`;
+  const head=`<div class="row"><span class="pill" style="background:${COL[k]}">${ico(k)} ${esc(lineName(leg)||NAME[k])}</span><b>${esc(leg.headsign?'to '+leg.headsign:'')}</b></div>
+  <div class="small muted" style="margin-top:4px">${esc([NAME[k]+(leg.tripShortName&&leg.tripShortName!==lineName(leg)?' '+leg.tripShortName:''),leg.agencyName,dur(leg.duration),leg.realTime?'live times':'scheduled times'].filter(Boolean).join(' · '))}</div>`;
+  return`<div class="leg" style="--c:${COL[k]}">${head}<div id="${id}">${stopRows(leg)}</div>
+  ${leg.tripId?`<button class="chip" style="margin-top:6px" data-trip="${esc(leg.tripId)}" data-target="${id}">Show full route of this ${NAME[k].toLowerCase()}</button>`:''}</div>`;
+}
+
+let dlgLeg={};
+async function showItin(it,title){
+  $('dTitle').textContent=title||`${hm(it.startTime)} → ${hm(it.endTime)} · ${dur(it.duration)}`;
+  let html='';
+  for(const l of it.legs){
+    const k=kind(l.mode);
+    if(k==='walk'||k==='bike'){
+      if((l.duration||0)<30&&!l.distance)continue;
+      html+=`<div class="transfer">${ico(k)} ${k==='bike'?'Cycle':'Walk'} ${dur(l.duration)}${l.distance?` (${(l.distance/1000).toFixed(1)} km)`:''} to ${esc(l.to.name)} · ${hm(l.startTime)}</div>`;
+    }else{html+=await legDetail(l);dlgLeg[l.tripId]=l}
+  }
+  $('dBody').innerHTML=html;
+  $('dlg').showModal();
+}
+async function showTrip(tripId,title,boardStop){
+  $('dTitle').textContent=title||'Trip';
+  $('dBody').innerHTML=loading('Loading all stops…');
+  $('dlg').open||$('dlg').showModal();
+  try{
+    const d=await api('trip',{tripId});
+    const leg=d.legs.find(l=>l.tripId===tripId)||d.legs.find(l=>!['walk','bike'].includes(kind(l.mode)));
+    const k=kind(leg.mode);
+    $('dBody').innerHTML=`<div class="leg" style="--c:${COL[k]}"><div class="row"><span class="pill" style="background:${COL[k]}">${ico(k)} ${esc(lineName(leg)||NAME[k])}</span><b>${esc(leg.headsign?'to '+leg.headsign:'')}</b></div>
+    <div class="small muted" style="margin-top:4px">${esc([leg.agencyName,leg.realTime?'live times':'scheduled times'].filter(Boolean).join(' · '))}</div>
+    ${stopRows(boardStop?{...leg,from:{name:boardStop},to:{name:leg.to.name}}:leg,boardStop?leg:null)}</div>`;
+    $('dBody').querySelector('li.key')?.scrollIntoView({block:'center'});
+  }catch(e){$('dBody').innerHTML=errBox(e)}
+}
+$('dBody').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-trip]');if(!b)return;
+  const leg=dlgLeg[b.dataset.trip],box=$(b.dataset.target);
+  b.disabled=true;b.innerHTML='<span class="spin"></span> Loading…';
+  try{
+    const d=await api('trip',{tripId:b.dataset.trip});
+    const full=d.legs.find(l=>l.tripId===b.dataset.trip)||d.legs[0];
+    box.innerHTML=stopRows(leg,full);b.remove();
+  }catch(err){b.textContent='Could not load full route';}
+});
+$('dClose').onclick=()=>$('dlg').close();
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))$('dlg').close()});
+
+/* ---------- tabs ---------- */
+const tabs=[...document.querySelectorAll('nav button')];
+function show(v){
+  tabs.forEach(t=>t.setAttribute('aria-selected',t.dataset.v===v));
+  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='v-'+v);
+  store.set('tab',v);
+  if(v==='commute')loadCommute();
+  if(v==='icd')loadIcd();
+}
+tabs.forEach(t=>t.onclick=()=>show(t.dataset.v));
+
+/* ---------- settings ---------- */
+const S=()=>store.get('settings',{bike:10,park:4,options:'both'});
+autocomplete($('sHome'),'home');
+autocomplete($('sWork'),'work');
+autocomplete($('sStation'),'station',null,true);
+autocomplete($('sTram'),'tram',null,true);
+autocomplete($('sMorn'),'morn',null,true);
+autocomplete($('sAft'),'aft',null,true);
+{const s=S();$('sBike').value=s.bike;$('sPark').value=s.park;$('sOptions').value=s.options;$('sSwitch').value=s.sw||'12:00';$('sTrainType').value=s.trains||'icd'}
+$('setForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const miss=[];
+  for(const[id,k,need]of[['sHome','home',1],['sWork','work',1],['sStation','station',0],['sTram','tram',0],['sMorn','morn',0],['sAft','aft',0]]){
+    const el=$(id);
+    if(el._place)store.set(k,el._place);
+    else if(!el.value.trim()){store.set(k,null)}
+    else miss.push(el.previousElementSibling.textContent);
+  }
+  store.set('settings',{bike:+$('sBike').value||10,park:+$('sPark').value||0,options:$('sOptions').value,sw:$('sSwitch').value||'12:00',trains:$('sTrainType').value});
+  $('setMsg').textContent=miss.length?`Pick a suggestion from the list for: ${miss.join(', ')}.`:'Saved.';
+  renderPins();
+  if(!miss.length)setTimeout(()=>show(store.get('morn')||store.get('aft')?'icd':'commute'),400);
+});
+
+/* ---------- commute ---------- */
+let dir='out',lastCommute=[],timerC;
+$('dirOut').onclick=()=>{dir='out';$('dirOut').setAttribute('aria-pressed',true);$('dirBack').setAttribute('aria-pressed',false);loadCommute()};
+$('dirBack').onclick=()=>{dir='back';$('dirBack').setAttribute('aria-pressed',true);$('dirOut').setAttribute('aria-pressed',false);loadCommute()};
+$('refresh').onclick=()=>loadCommute();
+{const h=new Date().getHours();if(h>=13){dir='back';$('dirBack').setAttribute('aria-pressed',true);$('dirOut').setAttribute('aria-pressed',false)}}
+
+const leaveIn=t=>{const m=Math.floor((new Date(t)-Date.now())/60000);return m<=0?'Leave now':`Leave in ${m} min`};
+
+async function loadCommute(){
+  clearTimeout(timerC);
+  const home=store.get('home'),work=store.get('work'),station=store.get('station'),s=S();
+  const out=$('commuteOut');
+  if(!home||!work){out.innerHTML=`<div class="card"><h2 style="font-size:20px">Set up your commute</h2><p class="muted">Enter your home, work and the station you cycle to. You then get your tram + train and bike + train options side by side, with the time you need to leave.</p><button class="btn pri" id="goSet">Open settings</button></div>`;$('goSet').onclick=()=>show('setup');return}
+  const showTram=s.options!=='bike',showBike=s.options!=='tram'&&station;
+  out.innerHTML=`<div class="cols">${showTram?`<div id="cA">${loading('Tram + train…')}</div>`:''}${showBike?`<div id="cB">${loading('Bike + train…')}</div>`:''}</div>${s.options!=='tram'&&!station?'<p class="small muted">Add the station you cycle to in Settings to compare bike + train.</p>':''}`;
+  const from=dir==='out'?home:work,to=dir==='out'?work:home;
+  const now=new Date();
+  const jobs=[];
+  if(showTram)jobs.push(api('plan',{fromPlace:placeParam(from),toPlace:placeParam(to),time:now.toISOString(),transitModes:'RAIL,TRAM,SUBWAY,BUS,COACH',preTransitModes:'WALK',postTransitModes:'WALK',directModes:'WALK',numItineraries:4,detailedTransfers:true})
+    .then(d=>{const its=(d.itineraries||[]).filter(it=>transitLegs(it).length);lastCommute.A=its;$('cA').innerHTML=commuteCol('Tram + train',its,'A',it=>it.startTime)})
+    .catch(e=>$('cA').innerHTML=`<h3 style="margin:0 0 8px">Tram + train</h3>`+errBox(e)));
+  if(showBike){
+    // Out: cycle home→station, then rail station→work. Back: rail work→station, then cycle home.
+    const off=(s.bike+s.park)*60000;
+    const p=dir==='out'
+      ?{fromPlace:placeParam(station),toPlace:placeParam(work),time:new Date(+now+off).toISOString(),transitModes:'RAIL',preTransitModes:'WALK',postTransitModes:'WALK',directModes:'WALK',maxPreTransitTime:0,numItineraries:4,detailedTransfers:true}
+      :{fromPlace:placeParam(work),toPlace:placeParam(station),time:now.toISOString(),transitModes:'RAIL',preTransitModes:'WALK',postTransitModes:'WALK',directModes:'WALK',maxPostTransitTime:0,numItineraries:4,detailedTransfers:true};
+    jobs.push(api('plan',p).then(d=>{
+      let its=(d.itineraries||[]).filter(it=>transitLegs(it).length);
+      its=its.map(it=>{
+        const c={...it,legs:[...it.legs]};
+        const bikeLeg={mode:'BIKE',duration:s.bike*60,from:{name:dir==='out'?home.name:station.name},to:{name:dir==='out'?station.name:home.name}};
+        const parkLeg={mode:'WALK',duration:s.park*60,from:{name:station.name},to:{name:station.name}};
+        if(dir==='out'){const st=new Date(+new Date(it.startTime)-off).toISOString();bikeLeg.startTime=st;parkLeg.startTime=new Date(+new Date(st)+s.bike*60000).toISOString();parkLeg.to={name:'platform'};c.legs=[bikeLeg,parkLeg,...c.legs];c.startTime=st}
+        else{const en=new Date(+new Date(it.endTime)+off).toISOString();parkLeg.startTime=it.endTime;parkLeg.to={name:'bike parking'};bikeLeg.startTime=new Date(+new Date(it.endTime)+s.park*60000).toISOString();c.legs=[...c.legs,parkLeg,bikeLeg];c.endTime=en}
+        c.duration=(new Date(c.endTime)-new Date(c.startTime))/1000;
+        return c;
+      }).filter(it=>new Date(it.startTime)>Date.now()-60000);
+      lastCommute.B=its;$('cB').innerHTML=commuteCol('Bike + train',its,'B',it=>it.startTime);
+    }).catch(e=>$('cB').innerHTML=`<h3 style="margin:0 0 8px">Bike + train</h3>`+errBox(e)));
+  }
+  await Promise.all(jobs);
+  markBest();
+  $('upd').textContent='Updated '+hm(new Date());
+  timerC=setTimeout(()=>{if(!document.hidden&&!$('v-commute').hidden)loadCommute()},60000);
+}
+function commuteCol(title,its,key){
+  if(!its.length)return`<h3 style="margin:0 0 8px">${title}</h3><div class="card muted">No connections found right now.</div>`;
+  const n=its[0];
+  return`<h3 style="margin:0 0 8px">${title}</h3>
+  <div class="card" style="background:var(--brand);color:#fff;border-color:var(--brand)">
+   <div class="leave">${leaveIn(n.startTime)}</div>
+   <div style="color:var(--lime);margin-top:6px">Leave ${hm(n.startTime)} · arrive ${hm(n.endTime)} · ${dur(n.duration)}</div>
+  </div>
+  ${its.map((it,i)=>itinCard(it,key+i,`<div class="row small" style="justify-content:space-between;margin-bottom:4px"><span class="muted">${leaveIn(it.startTime)}</span><span data-best="${key}${i}"></span></div>`)).join('')}`;
+}
+function markBest(){
+  const all=[...(lastCommute.A||[]).map((it,i)=>['A'+i,it]),...(lastCommute.B||[]).map((it,i)=>['B'+i,it])];
+  if(!all.length)return;
+  const best=all.reduce((a,b)=>new Date(b[1].endTime)<new Date(a[1].endTime)?b:a);
+  const el=document.querySelector(`[data-best="${best[0]}"]`);if(el)el.innerHTML='<span class="tag best">Earliest arrival</span>';
+}
+$('commuteOut').addEventListener('click',e=>{
+  const b=e.target.closest('.trip');if(!b)return;
+  const k=b.dataset.i,it=lastCommute[k[0]][+k.slice(1)];showItin(it);
+});
+
+/* ---------- plan ---------- */
+autocomplete($('pFrom'),'pFrom');
+autocomplete($('pTo'),'pTo');
+const nowLocal=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
+$('pTime').value=nowLocal();
+document.querySelectorAll('#pModes .chip').forEach(c=>c.onclick=()=>c.setAttribute('aria-pressed',c.getAttribute('aria-pressed')!=='true'));
+$('swap').onclick=()=>{const a=$('pFrom'),b=$('pTo');[a.value,b.value]=[b.value,a.value];[a._place,b._place]=[b._place,a._place]};
+let planRes=[],planReq=null;
+$('planForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const f=$('pFrom')._place,t=$('pTo')._place,out=$('planOut');
+  if(!f||!t){out.innerHTML=`<div class="err">Choose both places from the suggestion list.</div>`;return}
+  store.set('pFrom',f);store.set('pTo',t);
+  const modes=[...document.querySelectorAll('#pModes .chip[aria-pressed=true]')].map(c=>c.dataset.m).join(',');
+  if(!modes){out.innerHTML=`<div class="err">Pick at least one way to travel.</div>`;return}
+  const acc=$('pAccess').value;
+  planReq={fromPlace:placeParam(f),toPlace:placeParam(t),time:new Date($('pTime').value||Date.now()).toISOString(),arriveBy:$('pWhen').value==='arr',transitModes:modes,preTransitModes:acc,postTransitModes:'WALK',directModes:acc,maxPreTransitTime:acc==='BIKE'?1800:900,numItineraries:6,detailedTransfers:true};
+  out.innerHTML=loading('Finding connections…');
+  try{const d=await api('plan',planReq);planRes=d.itineraries||[];planReq.next=d.nextPageCursor;planReq.prev=d.previousPageCursor;renderPlan()}
+  catch(err){out.innerHTML=errBox(err)}
+});
+function renderPlan(){
+  const out=$('planOut');
+  if(!planRes.length){out.innerHTML='<div class="card muted">No connections found. Try another time or allow more types of transport.</div>';return}
+  out.innerHTML=`${planReq.prev?'<button class="btn" id="pPrev" style="width:100%;margin-bottom:12px">Earlier</button>':''}${planRes.map((it,i)=>itinCard(it,i)).join('')}${planReq.next?'<button class="btn" id="pNext" style="width:100%">Later</button>':''}`;
+  const page=async(cur,where)=>{try{const d=await api('plan',{...planReq,next:undefined,prev:undefined,pageCursor:cur});const its=d.itineraries||[];
+    if(where==='next'){planRes=[...planRes,...its];planReq.next=d.nextPageCursor}else{planRes=[...its,...planRes];planReq.prev=d.previousPageCursor}renderPlan()}catch(e){out.insertAdjacentHTML('beforeend',errBox(e))}};
+  $('pPrev')?.addEventListener('click',()=>page(planReq.prev,'prev'));
+  $('pNext')?.addEventListener('click',()=>page(planReq.next,'next'));
+}
+$('planOut').addEventListener('click',e=>{const b=e.target.closest('.trip');if(b)showItin(planRes[+b.dataset.i])});
+
+/* ---------- departures ---------- */
+let boardStop=null,boardFilter='all',boardData=[],timerB;
+autocomplete($('bStop'),'board',p=>{boardStop=p;loadBoard()},true);
+boardStop=store.get('board');
+function renderPins(){
+  const pins=[['station','Station'],['tram','Tram stop']].map(([k,l])=>[store.get(k),l]).filter(x=>x[0]);
+  $('boardPins').innerHTML=pins.map(([p,l],i)=>`<button class="chip" data-pin="${i}">${ico(l==='Station'?'rail':'tram')} ${esc(p.name)}</button>`).join('');
+  $('boardPins').onclick=e=>{const b=e.target.closest('[data-pin]');if(!b)return;boardStop=pins[+b.dataset.pin][0];$('bStop').value=boardStop.name;store.set('board',boardStop);
+    boardFilter=pins[+b.dataset.pin][1]==='Station'?'rail':'tram';setFilterUI();loadBoard()};
+}
+renderPins();
+const setFilterUI=()=>document.querySelectorAll('#bModes .chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.f===boardFilter));
+document.querySelectorAll('#bModes .chip').forEach(c=>c.onclick=()=>{boardFilter=c.dataset.f;setFilterUI();renderBoard()});
+async function loadBoard(){
+  clearTimeout(timerB);
+  if(!boardStop)return;
+  const out=$('boardOut');
+  out.innerHTML='<span class="spin"></span> <span class="muted">Loading departures…</span>';
+  try{
+    const d=await api('stoptimes',{stopId:boardStop.id,n:40,time:new Date().toISOString()});
+    boardData=d.stopTimes||[];renderBoard();
+  }catch(e){out.innerHTML=errBox(e)}
+  timerB=setTimeout(()=>{if(!document.hidden&&!$('v-board').hidden)loadBoard()},60000);
+}
+function renderBoard(){
+  const out=$('boardOut');
+  const f=k=>boardFilter==='all'||(boardFilter==='tram'?['tram','metro'].includes(k):k===boardFilter);
+  const rows=boardData.map((s,i)=>[s,i]).filter(([s])=>f(kind(s.mode)));
+  out.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="font-size:20px">${esc(boardStop.name)}</h2><span class="small muted">Updated ${hm(new Date())}</span></div>`+
+  (rows.length?rows.map(([s,i])=>{const k=kind(s.mode),p=s.place||{};const tr=p.track,st=p.scheduledTrack;const canc=s.cancelled||s.tripCancelled||p.cancelled;
+    return`<button class="dep" data-i="${i}"><span><b>${timeHtml(p.departure,p.scheduledDeparture,canc)}</b></span>
+    <span><span class="pill" style="background:${COL[k]}">${ico(k)} ${esc(lineName(s)||NAME[k])}</span> <b>${esc(s.headsign||'')}</b><br><span class="small muted">${esc([s.agencyName,s.realTime?null:'scheduled'].filter(Boolean).join(' · '))}</span>${canc?' <span class="tag bad">Cancelled</span>':''}</span>
+    ${tr||st?`<span class="plat ${tr&&st&&tr!==st?'chg':''}" title="Platform">${esc(tr||st)}</span>`:'<span></span>'}</button>`}).join(''):'<p class="muted">No departures of this type in the coming period.</p>');
+}
+$('boardOut').addEventListener('click',e=>{
+  const b=e.target.closest('.dep');if(!b)return;const s=boardData[+b.dataset.i];
+  showTrip(s.tripId,`${lineName(s)||NAME[kind(s.mode)]} to ${s.headsign||''}`,boardStop.name);
+});
+if(boardStop){$('bStop').value=boardStop.name}
+tabs.find(t=>t.dataset.v==='board').addEventListener('click',()=>{if(boardStop)loadBoard()});
+
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!$('v-commute').hidden)loadCommute();if(!$('v-board').hidden)loadBoard()}});
+/* ---------- Intercity Direct ---------- */
+const icdStations=()=>{const m=store.get('morn'),a=store.get('aft');return{A:m&&{...m,other:a?.name},R:a&&{...a,other:m?.name}}};
+const afterSwitch=()=>{const[h,mi]=(S().sw||'12:00').split(':').map(Number),n=new Date();return n.getHours()*60+n.getMinutes()>=h*60+(mi||0)};
+let icdSt=afterSwitch()?'R':'A',icdOnlyDir=store.get('icdDir',true),icdData=[],timerI;
+const tripCache=new Map();
+async function arrivalAt(tripId,fromName,toName){
+  if(!tripCache.has(tripId))tripCache.set(tripId,api('trip',{tripId}).then(d=>{const l=d.legs.find(x=>x.tripId===tripId)||d.legs[0];return[l.from,...(l.intermediateStops||[]),l.to]}).catch(()=>null));
+  const stops=await tripCache.get(tripId);if(!stops)return undefined;
+  const i=stops.findIndex(x=>norm(x.name)===norm(fromName)),j=stops.findIndex((x,k)=>k>i&&norm(x.name)===norm(toName));
+  return i>=0&&j>i?stops[j]:null;
+}
+function icdUI(){
+  $('icdA').setAttribute('aria-pressed',icdSt==='A');$('icdR').setAttribute('aria-pressed',icdSt==='R');
+  const st=icdStations();
+  $('icdA').textContent=st.A?.name||'Morning';$('icdR').textContent=st.R?.name||'Afternoon';
+  const o=st[icdSt]?.other;$('icdDir').hidden=!o;
+  $('icdDir').setAttribute('aria-pressed',icdOnlyDir);$('icdDir').textContent=`Only trains to ${o||'my destination'}`;
+}
+$('icdA').onclick=()=>{icdSt='A';loadIcd()};$('icdR').onclick=()=>{icdSt='R';loadIcd()};
+$('icdDir').onclick=()=>{icdOnlyDir=!icdOnlyDir;store.set('icdDir',icdOnlyDir);icdUI();renderIcd()};
+$('icdRefresh').onclick=()=>{tripCache.clear();loadIcd()};
+async function loadIcd(){
+  clearTimeout(timerI);icdUI();
+  const st=icdStations()[icdSt],out=$('icdOut');
+  if(!st){out.innerHTML=`<h2 style="font-size:20px">Set your stations</h2><p class="muted">Choose your morning and afternoon station in Settings. They are saved only on this device.</p><button class="btn pri" id="goSet2">Open settings</button>`;$('goSet2').onclick=()=>show('setup');$('icdUpd').textContent='';return}
+  out.innerHTML=`<span class="spin"></span> <span class="muted">Loading departures…</span>`;
+  try{
+    const d=await api('stoptimes',{stopId:st.id,n:120,mode:'REGIONAL_RAIL,LONG_DISTANCE,HIGHSPEED_RAIL',time:new Date(Date.now()-120000).toISOString()});
+    const rows=(d.stopTimes||[]).filter(s=>S().trains==='all'||/^ICD/i.test(lineName(s))).slice(0,S().trains==='all'?30:16);
+    await Promise.all(rows.map(async s=>{s._arr=st.other?await arrivalAt(s.tripId,st.name,st.other):undefined}));
+    icdData=rows;renderIcd();
+    $('icdUpd').textContent='Updated '+hm(new Date());
+  }catch(e){out.innerHTML=errBox(e)}
+  timerI=setTimeout(()=>{if(!document.hidden&&!$('v-icd').hidden)loadIcd()},60000);
+}
+function renderIcd(){
+  const st=icdStations()[icdSt],out=$('icdOut');if(!st)return;
+  const label=S().trains==='all'?'Trains':'Intercity Direct';
+  const rows=icdData.map((s,i)=>[s,i]).filter(([s])=>!icdOnlyDir||!st.other||s._arr!==null);
+  out.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="font-size:20px">${label} from ${esc(st.name)}</h2></div>`+
+  (rows.length?rows.map(([s,i])=>{
+    const p=s.place||{},canc=s.cancelled||s.tripCancelled||p.cancelled;
+    const late=p.departure&&p.scheduledDeparture&&mins(p.departure,p.scheduledDeparture)>=1;
+    const tr=p.track,sc=p.scheduledTrack,a=s._arr;
+    return`<button class="icd${canc?' canc':''}" data-i="${i}">
+     <span><span class="t${late?' late':''}">${hm(p.departure||p.scheduledDeparture)}</span>${late?`<br><span class="was">${hm(p.scheduledDeparture)}</span>`:''}</span>
+     <span><span class="pill" style="background:var(--rail)">${ico('rail')} ${esc(lineName(s))}</span> <b>${esc(s.headsign||'')}</b><br>
+      <span class="small muted">${a?`Arrives ${esc(st.other)} ${a.cancelled?'—':hm(a.arrival||a.scheduledArrival)}`:a===null?'Does not stop at '+esc(st.other):''}</span>
+      ${canc?'<span class="tag bad">Cancelled</span>':late?'<span class="tag bad">Delayed</span>':''}</span>
+     ${tr||sc?`<span class="plat ${tr&&sc&&tr!==sc?'chg':''}" title="${tr&&sc&&tr!==sc?'Platform changed from '+esc(sc):'Platform'}">${esc(tr||sc)}</span>`:'<span></span>'}
+    </button>`}).join(''):`<p class="muted">No ${label} departures found in the next hours.</p>`)+
+  '<p class="small muted" style="margin:10px 0 0">Times shown are the expected departure times. A struck-through time is the original timetable time.</p>';
+}
+$('icdOut').addEventListener('click',e=>{
+  const b=e.target.closest('.icd');if(!b)return;const s=icdData[+b.dataset.i];
+  showTrip(s.tripId,`${lineName(s)} to ${s.headsign||''}`,icdStations()[icdSt].name);
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('v-icd').hidden)loadIcd()});
+show('icd');
+try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+}
+</script>
+</body>
+</html>
