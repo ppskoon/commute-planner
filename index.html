@@ -19,17 +19,21 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;color:inherit}
 h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;margin:0;line-height:1.1}
-header{background:var(--brand);color:#fff;padding:18px 16px 0}
+header{background:var(--brand);color:#fff;padding:12px 16px 0}
 header .in{max-width:760px;margin:auto}
-header h1{font-size:26px}
-header p{margin:4px 0 12px;color:var(--lime);font-size:14px}
-.note{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:10px 12px;border-radius:10px;background:#ffffff1a;color:#fff;font-size:15px;line-height:1.4}
-.note.bad{background:#ff6f59;color:#2a0a04}
+header h1{font-size:21px;margin-bottom:2px}
+.note{display:flex;gap:8px;align-items:flex-start;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:14px;line-height:1.35}
+.note.bad{background:light-dark(#ffe3dd,#4a1d15);border-color:#ff6f59}
 .note b{font-weight:700}
-.note i{font-style:normal;flex:none;width:10px;height:10px;border-radius:50%;margin-top:6px;background:#9be37a}
-.note.bad i{background:#2a0a04}
+.note i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--ok)}
+.note.bad i{background:var(--bad)}
+.seg{display:flex;gap:6px;margin-bottom:8px}.seg .chip{flex:1;min-height:40px}
+.ctl{display:flex;gap:6px;align-items:center;margin-bottom:10px}
+.ctl input{min-height:40px;padding:6px 10px;flex:1}
+.ctl .chip{min-height:40px}
+.ico{min-width:44px;min-height:40px;padding:0;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:20px;line-height:1}
 nav{display:flex;gap:4px;overflow-x:auto}
-nav button{flex:none;background:none;border:0;color:#cfe3dc;padding:12px 14px;min-height:44px;border-bottom:3px solid transparent;cursor:pointer;font-weight:600;white-space:nowrap}
+nav button{flex:none;background:none;border:0;color:#cfe3dc;padding:10px 8px;font-size:15px;min-height:44px;border-bottom:3px solid transparent;cursor:pointer;font-weight:600;white-space:nowrap}
 nav button[aria-selected=true]{color:#fff;border-color:var(--lime)}
 main{max-width:760px;margin:auto;padding:16px}
 section[hidden]{display:none}
@@ -103,28 +107,25 @@ svg.i{width:16px;height:16px;fill:currentColor;flex:none}
 <body>
 <header><div class="in">
 <h1 id="greet">Commute planner</h1>
-<p id="sub">Trains, trams and bike, with live delays and platforms</p>
-<div id="note" class="note" hidden></div>
 <nav role="tablist">
-<button role="tab" data-v="icd" aria-selected="true">My trains</button>
-<button role="tab" data-v="commute" aria-selected="false">My commute</button>
-<button role="tab" data-v="plan" aria-selected="false">Plan a trip</button>
+<button role="tab" data-v="icd" aria-selected="true">Trains</button>
+<button role="tab" data-v="commute" aria-selected="false">Commute</button>
+<button role="tab" data-v="plan" aria-selected="false">Plan</button>
 <button role="tab" data-v="board" aria-selected="false">Departures</button>
 <button role="tab" data-v="setup" aria-selected="false">Settings</button>
 </nav></div></header>
 
 <main>
 <section id="v-icd">
-<div class="row" style="justify-content:space-between;margin-bottom:12px">
-<div class="row">
+<div id="note" class="note" role="status" hidden></div>
+<div class="seg">
 <button class="chip" id="icdA" aria-pressed="true">Morning</button>
 <button class="chip" id="icdR" aria-pressed="false">Afternoon</button>
 </div>
-<div class="row"><span class="small muted" id="icdUpd"></span><button class="btn" id="icdRefresh">Refresh</button></div>
-</div>
-<div class="row" style="margin-bottom:12px;align-items:flex-end">
-<div class="grow" style="max-width:260px"><label for="icdTime">Departing from</label><input id="icdTime" type="datetime-local"></div>
+<div class="ctl">
+<input id="icdTime" type="datetime-local" aria-label="Departure time">
 <button class="chip" id="icdNow" aria-pressed="true">Now</button>
+<button class="ico" id="icdRefresh" aria-label="Refresh" title="Refresh">↻</button>
 </div>
 <div class="card" id="icdOut"></div>
 </section>
@@ -567,9 +568,10 @@ tabs.find(t=>t.dataset.v==='board').addEventListener('click',()=>{if(boardStop)l
 
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!$('v-commute').hidden)loadCommute();if(!$('v-board').hidden)loadBoard()}});
 /* ---------- Intercity Direct ---------- */
-const icdStations=()=>{const m=store.get('morn'),a=store.get('aft');return{A:m&&{...m,other:a?.name},R:a&&{...a,other:m?.name}}};
+const cleanName=n=>String(n||'').replace(/^(.+?)-(Centraal)$/,'$1 $2');
+const icdStations=()=>{let m=store.get('morn'),a=store.get('aft');m=m&&{...m,name:cleanName(m.name)};a=a&&{...a,name:cleanName(a.name)};return{A:m&&{...m,other:a?.name},R:a&&{...a,other:m?.name}}};
 const afterSwitch=()=>{const[h,mi]=(S().sw||'12:00').split(':').map(Number),n=new Date();return n.getHours()*60+n.getMinutes()>=h*60+(mi||0)};
-let icdTime=null,icdCur={},icdPaged=false,icdSt=afterSwitch()?'R':'A',icdData=[],timerI;
+let icdUpdated=null,icdTime=null,icdCur={},icdPaged=false,icdSt=afterSwitch()?'R':'A',icdData=[],timerI;
 const tripCache=new Map();
 async function arrivalAt(tripId,fromName,toName){
   if(!tripCache.has(tripId))tripCache.set(tripId,api('trip',{tripId}).then(d=>{const l=d.legs.find(x=>x.tripId===tripId)||d.legs[0];return[l.from,...(l.intermediateStops||[]),l.to]}).catch(()=>null));
@@ -611,7 +613,7 @@ async function pageIcd(dir,btn){
 async function loadIcd(){
   clearTimeout(timerI);icdUI();
   const st=icdStations()[icdSt],out=$('icdOut');
-  if(!st){out.innerHTML=`<h2 style="font-size:20px">Set your stations</h2><p class="muted">Choose your morning and afternoon station in Settings. They are saved only on this device.</p><button class="btn pri" id="goSet2">Open settings</button>`;$('goSet2').onclick=()=>show('setup');$('icdUpd').textContent='';return}
+  if(!st){out.innerHTML=`<h2 style="font-size:20px">Set your stations</h2><p class="muted">Choose your morning and afternoon station in Settings. They are saved only on this device.</p><button class="btn pri" id="goSet2">Open settings</button>`;$('goSet2').onclick=()=>show('setup');return}
   out.innerHTML=`<span class="spin"></span> <span class="muted">Loading departures…</span>`;
   try{
     const d=await api('stoptimes',{stopId:st.id,n:S().trains==='all'?30:120,mode:'REGIONAL_RAIL,LONG_DISTANCE,HIGHSPEED_RAIL',time:new Date(icdTime?+icdTime:Date.now()-120000).toISOString()});
@@ -619,7 +621,7 @@ async function loadIcd(){
     icdCur={earlier:d.previousPageCursor,later:d.nextPageCursor};
     icdPaged=false;icdData=await withArr(rows,st);renderIcd();
     if(!icdTime)delayNote(st);
-    $('icdUpd').textContent='Updated '+hm(new Date());
+    icdUpdated=new Date();renderIcd();
   }catch(e){out.innerHTML=errBox(e)}
   if(!icdTime)timerI=setTimeout(()=>{if(!document.hidden&&!$('v-icd').hidden&&!icdPaged)loadIcd()},60000);
 }
@@ -627,7 +629,7 @@ function renderIcd(){
   const st=icdStations()[icdSt],out=$('icdOut');if(!st)return;
   const label=S().trains==='all'?'Trains':'Intercity Direct';
   const rows=icdData.map((s,i)=>[s,i]).filter(([s])=>!st.other||s._arr!==null);
-  out.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="font-size:20px">${label} from ${esc(st.name)}</h2></div><button class="btn" data-page="earlier" style="width:100%;margin-bottom:6px">Earlier trains</button>`+
+  out.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="font-size:18px">${label} from ${esc(st.name)}</h2>${icdUpdated?`<span class="small muted">Updated ${hm(icdUpdated)}</span>`:''}</div><button class="btn" data-page="earlier" style="width:100%;margin-bottom:6px">Earlier trains</button>`+
   (rows.length?rows.map(([s,i])=>{
     const p=s.place||{},canc=s.cancelled||s.tripCancelled||p.cancelled;
     const late=p.departure&&p.scheduledDeparture&&mins(p.departure,p.scheduledDeparture)>=1;
@@ -665,12 +667,12 @@ function delayNote(st){
   }
   if(skip.length)issues.unshift(skip.length===1?`<b>${esc(skip[0])}</b> does not run to ${esc(st.other)}`:skip.length===rows.length?`<b>None of your next trains run to ${esc(st.other)}</b>. Check the planner for another route`:`<b>${skip.length} of your next trains</b> do not run to ${esc(st.other)}`);
   const to=st.other?` to ${esc(st.other)}`:'';
-  if(!rows.length){el.hidden=true;$('sub').hidden=false;return}
+  if(!rows.length){el.hidden=true;return}
   el.className='note'+(issues.length?' bad':'');
   el.innerHTML='<i></i><span>'+(issues.length
     ?issues.slice(0,2).join('. ')+(issues.length>2?`, and ${issues.length-2} more`:'')+'.'
     :`Your trains${to} are running on time.`)+'</span>';
-  el.hidden=false;$('sub').hidden=true;
+  el.hidden=false;
 }
 greet();
 show('icd');
