@@ -114,6 +114,10 @@ svg.i{width:16px;height:16px;fill:currentColor;flex:none}
 </div>
 <div class="row"><span class="small muted" id="icdUpd"></span><button class="btn" id="icdRefresh">Refresh</button></div>
 </div>
+<div class="row" style="margin-bottom:12px;align-items:flex-end">
+<div class="grow" style="max-width:260px"><label for="icdTime">Departing from</label><input id="icdTime" type="datetime-local"></div>
+<button class="chip" id="icdNow" aria-pressed="true">Now</button>
+</div>
 <div class="row" style="margin-bottom:12px"><button class="chip" id="icdDir" aria-pressed="true">Only trains to my destination</button></div>
 <div class="card" id="icdOut"></div>
 </section>
@@ -556,7 +560,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!$('v-
 /* ---------- Intercity Direct ---------- */
 const icdStations=()=>{const m=store.get('morn'),a=store.get('aft');return{A:m&&{...m,other:a?.name},R:a&&{...a,other:m?.name}}};
 const afterSwitch=()=>{const[h,mi]=(S().sw||'12:00').split(':').map(Number),n=new Date();return n.getHours()*60+n.getMinutes()>=h*60+(mi||0)};
-let icdSt=afterSwitch()?'R':'A',icdOnlyDir=store.get('icdDir',true),icdData=[],timerI;
+let icdTime=null,icdCur={},icdPaged=false,icdSt=afterSwitch()?'R':'A',icdOnlyDir=store.get('icdDir',true),icdData=[],timerI;
 const tripCache=new Map();
 async function arrivalAt(tripId,fromName,toName){
   if(!tripCache.has(tripId))tripCache.set(tripId,api('trip',{tripId}).then(d=>{const l=d.legs.find(x=>x.tripId===tripId)||d.legs[0];return[l.from,...(l.intermediateStops||[]),l.to]}).catch(()=>null));
@@ -574,25 +578,49 @@ function icdUI(){
 $('icdA').onclick=()=>{icdSt='A';loadIcd()};$('icdR').onclick=()=>{icdSt='R';loadIcd()};
 $('icdDir').onclick=()=>{icdOnlyDir=!icdOnlyDir;store.set('icdDir',icdOnlyDir);icdUI();renderIcd()};
 $('icdRefresh').onclick=()=>{tripCache.clear();loadIcd()};
+const localInput=d=>{d=new Date(d);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
+function setIcdTime(t){icdTime=t;$('icdNow').setAttribute('aria-pressed',!t);$('icdTime').value=localInput(t||Date.now());loadIcd()}
+$('icdTime').value=localInput(Date.now());
+$('icdTime').addEventListener('change',()=>{const v=$('icdTime').value;setIcdTime(v?new Date(v):null)});
+$('icdNow').onclick=()=>setIcdTime(null);
+$('icdOut').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b){e.stopPropagation();pageIcd(b.dataset.page,b)}},true);
+const icdFilter=list=>(list||[]).filter(s=>S().trains==='all'||/^ICD/i.test(lineName(s)));
+async function withArr(rows,st){await Promise.all(rows.map(async s=>{s._arr=st.other?await arrivalAt(s.tripId,st.name,st.other):undefined}));return rows}
+async function pageIcd(dir,btn){
+  const st=icdStations()[icdSt];if(!st)return;
+  btn.disabled=true;btn.innerHTML='<span class="spin"></span> Loading…';
+  try{
+    let rows=[];
+    for(let k=0;k<4&&!rows.length&&icdCur[dir];k++){
+      const d=await api('stoptimes',{stopId:st.id,n:60,mode:'REGIONAL_RAIL,LONG_DISTANCE,HIGHSPEED_RAIL',pageCursor:icdCur[dir]});
+      icdCur[dir]=dir==='later'?d.nextPageCursor:d.previousPageCursor;
+      rows=icdFilter(d.stopTimes);
+    }
+    const have=new Set(icdData.map(s=>s.tripId+(s.place?.scheduledDeparture||'')));
+    rows=await withArr(rows.filter(s=>!have.has(s.tripId+(s.place?.scheduledDeparture||''))),st);
+    icdData=dir==='later'?[...icdData,...rows]:[...rows,...icdData];
+    icdPaged=true;clearTimeout(timerI);renderIcd();
+  }catch(e){btn.disabled=false;btn.textContent='Could not load. Try again'}
+}
 async function loadIcd(){
   clearTimeout(timerI);icdUI();
   const st=icdStations()[icdSt],out=$('icdOut');
   if(!st){out.innerHTML=`<h2 style="font-size:20px">Set your stations</h2><p class="muted">Choose your morning and afternoon station in Settings. They are saved only on this device.</p><button class="btn pri" id="goSet2">Open settings</button>`;$('goSet2').onclick=()=>show('setup');$('icdUpd').textContent='';return}
   out.innerHTML=`<span class="spin"></span> <span class="muted">Loading departures…</span>`;
   try{
-    const d=await api('stoptimes',{stopId:st.id,n:120,mode:'REGIONAL_RAIL,LONG_DISTANCE,HIGHSPEED_RAIL',time:new Date(Date.now()-120000).toISOString()});
-    const rows=(d.stopTimes||[]).filter(s=>S().trains==='all'||/^ICD/i.test(lineName(s))).slice(0,S().trains==='all'?30:16);
-    await Promise.all(rows.map(async s=>{s._arr=st.other?await arrivalAt(s.tripId,st.name,st.other):undefined}));
-    icdData=rows;renderIcd();
+    const d=await api('stoptimes',{stopId:st.id,n:S().trains==='all'?30:120,mode:'REGIONAL_RAIL,LONG_DISTANCE,HIGHSPEED_RAIL',time:new Date(icdTime?+icdTime:Date.now()-120000).toISOString()});
+    const rows=icdFilter(d.stopTimes);
+    icdCur={earlier:d.previousPageCursor,later:d.nextPageCursor};
+    icdPaged=false;icdData=await withArr(rows,st);renderIcd();
     $('icdUpd').textContent='Updated '+hm(new Date());
   }catch(e){out.innerHTML=errBox(e)}
-  timerI=setTimeout(()=>{if(!document.hidden&&!$('v-icd').hidden)loadIcd()},60000);
+  if(!icdTime)timerI=setTimeout(()=>{if(!document.hidden&&!$('v-icd').hidden&&!icdPaged)loadIcd()},60000);
 }
 function renderIcd(){
   const st=icdStations()[icdSt],out=$('icdOut');if(!st)return;
   const label=S().trains==='all'?'Trains':'Intercity Direct';
   const rows=icdData.map((s,i)=>[s,i]).filter(([s])=>!icdOnlyDir||!st.other||s._arr!==null);
-  out.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="font-size:20px">${label} from ${esc(st.name)}</h2></div>`+
+  out.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="font-size:20px">${label} from ${esc(st.name)}</h2></div><button class="btn" data-page="earlier" style="width:100%;margin-bottom:6px">Earlier trains</button>`+
   (rows.length?rows.map(([s,i])=>{
     const p=s.place||{},canc=s.cancelled||s.tripCancelled||p.cancelled;
     const late=p.departure&&p.scheduledDeparture&&mins(p.departure,p.scheduledDeparture)>=1;
@@ -604,13 +632,13 @@ function renderIcd(){
       ${canc?'<span class="tag bad">Cancelled</span>':late?'<span class="tag bad">Delayed</span>':''}</span>
      ${tr||sc?`<span class="plat ${tr&&sc&&tr!==sc?'chg':''}" title="${tr&&sc&&tr!==sc?'Platform changed from '+esc(sc):'Platform'}">${esc(tr||sc)}</span>`:'<span></span>'}
     </button>`}).join(''):`<p class="muted">No ${label} departures found in the next hours.</p>`)+
-  '<p class="small muted" style="margin:10px 0 0">Times shown are the expected departure times. A struck-through time is the original timetable time.</p>';
+  '<button class="btn" data-page="later" style="width:100%;margin-top:10px">Later trains</button><p class="small muted" style="margin:10px 0 0">Times shown are the expected departure times. A struck-through time is the original timetable time.</p>';
 }
 $('icdOut').addEventListener('click',e=>{
   const b=e.target.closest('.icd');if(!b)return;const s=icdData[+b.dataset.i];
   showTrip(s.tripId,`${lineName(s)} to ${s.headsign||''}`,icdStations()[icdSt].name);
 });
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('v-icd').hidden)loadIcd()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('v-icd').hidden&&!icdTime&&!icdPaged)loadIcd()});
 show('icd');
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
