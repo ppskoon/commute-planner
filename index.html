@@ -93,7 +93,9 @@ svg.i{width:16px;height:16px;fill:currentColor;flex:none}
 .icd:hover{background:var(--bg)}
 .icd .t{font:700 24px/1 "Inter Tight",sans-serif}
 .icd .was{font-size:13px;color:var(--mute);text-decoration:line-through}
-.icd.canc .t{text-decoration:line-through;color:var(--mute)}
+.icd.canc{opacity:.5}
+.icd.canc .t{color:var(--mute)}
+.tag.sm{font-size:11px;font-weight:500;padding:0 6px;color:var(--mute)}
 .foot{font-size:12px;color:var(--mute);text-align:center;padding:20px 16px 40px}
 .foot a{color:inherit}
 </style>
@@ -630,11 +632,12 @@ function renderIcd(){
     const p=s.place||{},canc=s.cancelled||s.tripCancelled||p.cancelled;
     const late=p.departure&&p.scheduledDeparture&&mins(p.departure,p.scheduledDeparture)>=1;
     const tr=p.track,sc=p.scheduledTrack,a=s._arr;
-    return`<button class="icd${canc?' canc':''}" data-i="${i}">
+    const off=canc||a?.cancelled;
+    return`<button class="icd${off?' canc':''}" data-i="${i}">
      <span><span class="t${late?' late':''}">${hm(p.departure||p.scheduledDeparture)}</span>${late?`<br><span class="was">${hm(p.scheduledDeparture)}</span>`:''}</span>
      <span><span class="pill" style="background:var(--rail)">${ico('rail')} ${esc(lineName(s))}</span> <b>${esc(s.headsign||'')}</b><br>
       <span class="small muted">${a&&!a.cancelled?`Arrives ${esc(st.other)} ${hm(a.arrival||a.scheduledArrival)}`:''}</span>
-      ${canc?'<span class="tag bad">Cancelled</span>':a?.cancelled?`<span class="tag bad">Does not run to ${esc(st.other)}</span>`:''}${!canc&&late?' <span class="tag bad">Delayed</span>':''}</span>
+      ${off?'<span class="tag sm">Cancelled</span>':late?'<span class="tag bad">Delayed</span>':''}</span>
      ${tr||sc?`<span class="plat ${tr&&sc&&tr!==sc?'chg':''}" title="${tr&&sc&&tr!==sc?'Platform changed from '+esc(sc):'Platform'}">${esc(tr||sc)}</span>`:'<span></span>'}
     </button>`}).join(''):`<p class="muted">No ${label} departures found in the next hours.</p>`)+
   '<button class="btn" data-page="later" style="width:100%;margin-top:10px">Later trains</button><p class="small muted" style="margin:10px 0 0">Times shown are the expected departure times. A struck-through time is the original timetable time.</p>';
