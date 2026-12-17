@@ -27,12 +27,15 @@ header h1{font-size:21px;margin-bottom:2px}
 .note b{font-weight:700}
 .note i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--ok)}
 .note.bad i{background:var(--bad)}
-.seg{display:flex;gap:6px;margin-bottom:8px}.seg .chip{flex:1;min-height:40px}
 .ctl{display:flex;gap:6px;align-items:center;margin-bottom:10px}
-.ctl input{min-height:40px;padding:6px 10px;flex:1}
-.ctl .chip{min-height:40px}
+.ctl input{min-height:40px;padding:6px 6px;width:auto;flex:none}
+.ctl input::-webkit-calendar-picker-indicator{display:none}
+.ctl #icdSwap{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--brand);color:#fff;border-color:var(--brand);overflow:hidden}
+.ctl #icdSwap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctl .chip{min-height:40px;padding:6px 10px}
+.ctl .ico{min-width:40px}
 .ico{min-width:44px;min-height:40px;padding:0;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:20px;line-height:1}
-nav{display:flex;gap:4px;overflow-x:auto}
+nav{display:flex;gap:0;overflow-x:auto}
 nav button{flex:none;background:none;border:0;color:#cfe3dc;padding:10px 8px;font-size:15px;min-height:44px;border-bottom:3px solid transparent;cursor:pointer;font-weight:600;white-space:nowrap}
 nav button[aria-selected=true]{color:#fff;border-color:var(--lime)}
 main{max-width:760px;margin:auto;padding:16px}
@@ -118,12 +121,9 @@ svg.i{width:16px;height:16px;fill:currentColor;flex:none}
 <main>
 <section id="v-icd">
 <div id="note" class="note" role="status" hidden></div>
-<div class="seg">
-<button class="chip" id="icdA" aria-pressed="true">Morning</button>
-<button class="chip" id="icdR" aria-pressed="false">Afternoon</button>
-</div>
 <div class="ctl">
-<input id="icdTime" type="datetime-local" aria-label="Departure time">
+<button class="chip" id="icdSwap" title="Switch station"><span id="icdSt">Station</span><b aria-hidden="true">⇄</b></button>
+<input id="icdTime" type="time" aria-label="Departure time">
 <button class="chip" id="icdNow" aria-pressed="true">Now</button>
 <button class="ico" id="icdRefresh" aria-label="Refresh" title="Refresh">↻</button>
 </div>
@@ -580,16 +580,20 @@ async function arrivalAt(tripId,fromName,toName){
   return i>=0&&j>i?stops[j]:null;
 }
 function icdUI(){
-  $('icdA').setAttribute('aria-pressed',icdSt==='A');$('icdR').setAttribute('aria-pressed',icdSt==='R');
   const st=icdStations();
-  $('icdA').textContent=st.A?.name||'Morning';$('icdR').textContent=st.R?.name||'Afternoon';
+  const cur=st[icdSt]?.name||'',alt=st[icdSt==='A'?'R':'A']?.name||'',w=n=>n.split(/[\s,]+/)[0];
+  $('icdSt').textContent=!cur?'Set your stations':alt&&w(cur)!==w(alt)?w(cur):cur;
+  const other=st[icdSt==='A'?'R':'A']?.name;$('icdSwap').setAttribute('aria-label',other?`Showing ${st[icdSt]?.name}. Switch to ${other}`:'Switch station');
 }
-$('icdA').onclick=()=>{icdSt='A';loadIcd()};$('icdR').onclick=()=>{icdSt='R';loadIcd()};
+$('icdSwap').onclick=()=>{icdSt=icdSt==='A'?'R':'A';loadIcd()};
 $('icdRefresh').onclick=()=>{tripCache.clear();loadIcd()};
-const localInput=d=>{d=new Date(d);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
+const localInput=d=>{d=new Date(d);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(11,16)};
 function setIcdTime(t){icdTime=t;$('icdNow').setAttribute('aria-pressed',!t);$('icdTime').value=localInput(t||Date.now());loadIcd()}
 $('icdTime').value=localInput(Date.now());
-$('icdTime').addEventListener('change',()=>{const v=$('icdTime').value;setIcdTime(v?new Date(v):null)});
+$('icdTime').addEventListener('change',()=>{const v=$('icdTime').value;if(!v)return setIcdTime(null);
+  const[h,m]=v.split(':').map(Number),d=new Date();d.setHours(h,m,0,0);
+  if(d<Date.now()-3*3600000)d.setDate(d.getDate()+1); // a time well before now means tomorrow
+  setIcdTime(d)});
 $('icdNow').onclick=()=>setIcdTime(null);
 $('icdOut').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b){e.stopPropagation();pageIcd(b.dataset.page,b)}},true);
 const icdFilter=list=>(list||[]).filter(s=>S().trains==='all'||/^ICD/i.test(lineName(s)));
