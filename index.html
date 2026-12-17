@@ -23,6 +23,11 @@ header{background:var(--brand);color:#fff;padding:18px 16px 0}
 header .in{max-width:760px;margin:auto}
 header h1{font-size:26px}
 header p{margin:4px 0 12px;color:var(--lime);font-size:14px}
+.note{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:10px 12px;border-radius:10px;background:#ffffff1a;color:#fff;font-size:15px;line-height:1.4}
+.note.bad{background:#ff6f59;color:#2a0a04}
+.note b{font-weight:700}
+.note i{font-style:normal;flex:none;width:10px;height:10px;border-radius:50%;margin-top:6px;background:#9be37a}
+.note.bad i{background:#2a0a04}
 nav{display:flex;gap:4px;overflow-x:auto}
 nav button{flex:none;background:none;border:0;color:#cfe3dc;padding:12px 14px;min-height:44px;border-bottom:3px solid transparent;cursor:pointer;font-weight:600;white-space:nowrap}
 nav button[aria-selected=true]{color:#fff;border-color:var(--lime)}
@@ -95,8 +100,9 @@ svg.i{width:16px;height:16px;fill:currentColor;flex:none}
 </head>
 <body>
 <header><div class="in">
-<h1>Commute planner</h1>
+<h1 id="greet">Commute planner</h1>
 <p id="sub">Trains, trams and bike, with live delays and platforms</p>
+<div id="note" class="note" hidden></div>
 <nav role="tablist">
 <button role="tab" data-v="icd" aria-selected="true">My trains</button>
 <button role="tab" data-v="commute" aria-selected="false">My commute</button>
@@ -173,6 +179,7 @@ svg.i{width:16px;height:16px;fill:currentColor;flex:none}
 <section id="v-setup" hidden>
 <form class="card" id="setForm">
 <h2 style="font-size:20px;margin-bottom:12px">Your commute</h2>
+<div style="margin-bottom:10px"><label for="sName">Your first name (for the greeting)</label><input id="sName" autocomplete="given-name" placeholder="Optional"></div>
 <div class="ac"><label for="sHome">Home (address)</label><input id="sHome" autocomplete="off" placeholder="Street and number, town"></div>
 <div class="ac" style="margin-top:10px"><label for="sWork">Work (address or station)</label><input id="sWork" autocomplete="off" placeholder="Street and number, town"></div>
 <div class="ac" style="margin-top:10px"><label for="sStation">Station you cycle to</label><input id="sStation" autocomplete="off" placeholder="e.g. Utrecht Centraal"></div>
@@ -399,7 +406,7 @@ autocomplete($('sStation'),'station',null,true);
 autocomplete($('sTram'),'tram',null,true);
 autocomplete($('sMorn'),'morn',null,true);
 autocomplete($('sAft'),'aft',null,true);
-{const s=S();$('sBike').value=s.bike;$('sPark').value=s.park;$('sOptions').value=s.options;$('sSwitch').value=s.sw||'12:00';$('sTrainType').value=s.trains||'icd'}
+{const s=S();$('sBike').value=s.bike;$('sPark').value=s.park;$('sOptions').value=s.options;$('sSwitch').value=s.sw||'12:00';$('sTrainType').value=s.trains||'icd';$('sName').value=s.name||''}
 $('setForm').addEventListener('submit',e=>{
   e.preventDefault();
   const miss=[];
@@ -409,7 +416,7 @@ $('setForm').addEventListener('submit',e=>{
     else if(!el.value.trim()){store.set(k,null)}
     else miss.push(el.previousElementSibling.textContent);
   }
-  store.set('settings',{bike:+$('sBike').value||10,park:+$('sPark').value||0,options:$('sOptions').value,sw:$('sSwitch').value||'12:00',trains:$('sTrainType').value});
+  store.set('settings',{bike:+$('sBike').value||10,park:+$('sPark').value||0,options:$('sOptions').value,sw:$('sSwitch').value||'12:00',trains:$('sTrainType').value,name:$('sName').value.trim()});greet();
   $('setMsg').textContent=miss.length?`Pick a suggestion from the list for: ${miss.join(', ')}.`:'Saved.';
   renderPins();
   if(!miss.length)setTimeout(()=>show(store.get('morn')||store.get('aft')?'icd':'commute'),400);
@@ -609,6 +616,7 @@ async function loadIcd(){
     const rows=icdFilter(d.stopTimes);
     icdCur={earlier:d.previousPageCursor,later:d.nextPageCursor};
     icdPaged=false;icdData=await withArr(rows,st);renderIcd();
+    if(!icdTime)delayNote(st);
     $('icdUpd').textContent='Updated '+hm(new Date());
   }catch(e){out.innerHTML=errBox(e)}
   if(!icdTime)timerI=setTimeout(()=>{if(!document.hidden&&!$('v-icd').hidden&&!icdPaged)loadIcd()},60000);
@@ -625,8 +633,8 @@ function renderIcd(){
     return`<button class="icd${canc?' canc':''}" data-i="${i}">
      <span><span class="t${late?' late':''}">${hm(p.departure||p.scheduledDeparture)}</span>${late?`<br><span class="was">${hm(p.scheduledDeparture)}</span>`:''}</span>
      <span><span class="pill" style="background:var(--rail)">${ico('rail')} ${esc(lineName(s))}</span> <b>${esc(s.headsign||'')}</b><br>
-      <span class="small muted">${a?`Arrives ${esc(st.other)} ${a.cancelled?'—':hm(a.arrival||a.scheduledArrival)}`:a===null?'Does not stop at '+esc(st.other):''}</span>
-      ${canc?'<span class="tag bad">Cancelled</span>':late?'<span class="tag bad">Delayed</span>':''}</span>
+      <span class="small muted">${a&&!a.cancelled?`Arrives ${esc(st.other)} ${hm(a.arrival||a.scheduledArrival)}`:''}</span>
+      ${canc?'<span class="tag bad">Cancelled</span>':a?.cancelled?`<span class="tag bad">Does not run to ${esc(st.other)}</span>`:''}${!canc&&late?' <span class="tag bad">Delayed</span>':''}</span>
      ${tr||sc?`<span class="plat ${tr&&sc&&tr!==sc?'chg':''}" title="${tr&&sc&&tr!==sc?'Platform changed from '+esc(sc):'Platform'}">${esc(tr||sc)}</span>`:'<span></span>'}
     </button>`}).join(''):`<p class="muted">No ${label} departures found in the next hours.</p>`)+
   '<button class="btn" data-page="later" style="width:100%;margin-top:10px">Later trains</button><p class="small muted" style="margin:10px 0 0">Times shown are the expected departure times. A struck-through time is the original timetable time.</p>';
@@ -636,6 +644,32 @@ $('icdOut').addEventListener('click',e=>{
   showTrip(s.tripId,`${lineName(s)} to ${s.headsign||''}`,icdStations()[icdSt].name);
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('v-icd').hidden&&!icdTime&&!icdPaged)loadIcd()});
+/* ---------- greeting and delay note ---------- */
+function greet(){
+  const h=new Date().getHours(),n=S().name;
+  $('greet').textContent=(h<5?'Good evening':h<12?'Good morning':h<18?'Good afternoon':'Good evening')+(n?', '+n:'');
+}
+function delayNote(st){
+  const el=$('note'),soon=Date.now()+90*60000;
+  const rows=icdData.filter(s=>(!st.other||s._arr!==null)&&new Date(s.place?.departure||s.place?.scheduledDeparture)<soon&&new Date(s.place?.departure||0)>Date.now()-60000);
+  const issues=[],skip=[];
+  for(const s of rows){
+    const p=s.place||{},name=`${lineName(s)} of ${hm(p.scheduledDeparture)}`;
+    if(s.cancelled||s.tripCancelled||p.cancelled)issues.push(`<b>${esc(name)}</b> is cancelled`);
+    else if(s._arr?.cancelled)skip.push(name);
+    else if(p.departure&&p.scheduledDeparture&&mins(p.departure,p.scheduledDeparture)>=1)issues.push(`<b>${esc(name)}</b> now leaves at <b>${hm(p.departure)}</b>`);
+    else if(p.track&&p.scheduledTrack&&p.track!==p.scheduledTrack)issues.push(`<b>${esc(name)}</b> leaves from platform <b>${esc(p.track)}</b>`);
+  }
+  if(skip.length)issues.unshift(skip.length===1?`<b>${esc(skip[0])}</b> does not run to ${esc(st.other)}`:skip.length===rows.length?`<b>None of your next trains run to ${esc(st.other)}</b>. Check the planner for another route`:`<b>${skip.length} of your next trains</b> do not run to ${esc(st.other)}`);
+  const to=st.other?` to ${esc(st.other)}`:'';
+  if(!rows.length){el.hidden=true;$('sub').hidden=false;return}
+  el.className='note'+(issues.length?' bad':'');
+  el.innerHTML='<i></i><span>'+(issues.length
+    ?issues.slice(0,2).join('. ')+(issues.length>2?`, and ${issues.length-2} more`:'')+'.'
+    :`Your trains${to} are running on time.`)+'</span>';
+  el.hidden=false;$('sub').hidden=true;
+}
+greet();
 show('icd');
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
