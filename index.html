@@ -118,7 +118,6 @@ svg.i{width:16px;height:16px;fill:currentColor;flex:none}
 <div class="grow" style="max-width:260px"><label for="icdTime">Departing from</label><input id="icdTime" type="datetime-local"></div>
 <button class="chip" id="icdNow" aria-pressed="true">Now</button>
 </div>
-<div class="row" style="margin-bottom:12px"><button class="chip" id="icdDir" aria-pressed="true">Only trains to my destination</button></div>
 <div class="card" id="icdOut"></div>
 </section>
 
@@ -560,7 +559,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!$('v-
 /* ---------- Intercity Direct ---------- */
 const icdStations=()=>{const m=store.get('morn'),a=store.get('aft');return{A:m&&{...m,other:a?.name},R:a&&{...a,other:m?.name}}};
 const afterSwitch=()=>{const[h,mi]=(S().sw||'12:00').split(':').map(Number),n=new Date();return n.getHours()*60+n.getMinutes()>=h*60+(mi||0)};
-let icdTime=null,icdCur={},icdPaged=false,icdSt=afterSwitch()?'R':'A',icdOnlyDir=store.get('icdDir',true),icdData=[],timerI;
+let icdTime=null,icdCur={},icdPaged=false,icdSt=afterSwitch()?'R':'A',icdData=[],timerI;
 const tripCache=new Map();
 async function arrivalAt(tripId,fromName,toName){
   if(!tripCache.has(tripId))tripCache.set(tripId,api('trip',{tripId}).then(d=>{const l=d.legs.find(x=>x.tripId===tripId)||d.legs[0];return[l.from,...(l.intermediateStops||[]),l.to]}).catch(()=>null));
@@ -572,11 +571,8 @@ function icdUI(){
   $('icdA').setAttribute('aria-pressed',icdSt==='A');$('icdR').setAttribute('aria-pressed',icdSt==='R');
   const st=icdStations();
   $('icdA').textContent=st.A?.name||'Morning';$('icdR').textContent=st.R?.name||'Afternoon';
-  const o=st[icdSt]?.other;$('icdDir').hidden=!o;
-  $('icdDir').setAttribute('aria-pressed',icdOnlyDir);$('icdDir').textContent=`Only trains to ${o||'my destination'}`;
 }
 $('icdA').onclick=()=>{icdSt='A';loadIcd()};$('icdR').onclick=()=>{icdSt='R';loadIcd()};
-$('icdDir').onclick=()=>{icdOnlyDir=!icdOnlyDir;store.set('icdDir',icdOnlyDir);icdUI();renderIcd()};
 $('icdRefresh').onclick=()=>{tripCache.clear();loadIcd()};
 const localInput=d=>{d=new Date(d);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
 function setIcdTime(t){icdTime=t;$('icdNow').setAttribute('aria-pressed',!t);$('icdTime').value=localInput(t||Date.now());loadIcd()}
@@ -619,7 +615,7 @@ async function loadIcd(){
 function renderIcd(){
   const st=icdStations()[icdSt],out=$('icdOut');if(!st)return;
   const label=S().trains==='all'?'Trains':'Intercity Direct';
-  const rows=icdData.map((s,i)=>[s,i]).filter(([s])=>!icdOnlyDir||!st.other||s._arr!==null);
+  const rows=icdData.map((s,i)=>[s,i]).filter(([s])=>!st.other||s._arr!==null);
   out.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="font-size:20px">${label} from ${esc(st.name)}</h2></div><button class="btn" data-page="earlier" style="width:100%;margin-bottom:6px">Earlier trains</button>`+
   (rows.length?rows.map(([s,i])=>{
     const p=s.place||{},canc=s.cancelled||s.tripCancelled||p.cancelled;
