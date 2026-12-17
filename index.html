@@ -30,8 +30,9 @@ header h1{font-size:21px;margin-bottom:2px}
 .ctl{display:flex;gap:6px;align-items:center;margin-bottom:10px}
 .ctl input{min-height:40px;padding:6px 6px;width:auto;flex:none}
 .ctl input::-webkit-calendar-picker-indicator{display:none}
-.ctl #icdSwap{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--brand);color:#fff;border-color:var(--brand);overflow:hidden}
-.ctl #icdSwap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tog{flex:1;min-width:0;display:flex;padding:3px;border-radius:999px;background:var(--card);border:1px solid var(--line)}
+.tog button{flex:1;min-width:0;min-height:34px;padding:0 6px;border:0;border-radius:999px;background:none;cursor:pointer;font-size:14px;font-weight:600;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tog button[aria-pressed=true]{background:var(--brand);color:#fff}
 .ctl .chip{min-height:40px;padding:6px 10px}
 .ctl .ico{min-width:40px}
 .ico{min-width:44px;min-height:40px;padding:0;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:20px;line-height:1}
@@ -122,10 +123,9 @@ svg.i{width:16px;height:16px;fill:currentColor;flex:none}
 <section id="v-icd">
 <div id="note" class="note" role="status" hidden></div>
 <div class="ctl">
-<button class="chip" id="icdSwap" title="Switch station"><span id="icdSt">Station</span><b aria-hidden="true">⇄</b></button>
+<div class="tog" role="group" aria-label="Station"><button id="icdA" aria-pressed="true">Morning</button><button id="icdR" aria-pressed="false">Afternoon</button></div>
 <input id="icdTime" type="time" aria-label="Departure time">
 <button class="chip" id="icdNow" aria-pressed="true">Now</button>
-<button class="ico" id="icdRefresh" aria-label="Refresh" title="Refresh">↻</button>
 </div>
 <div class="card" id="icdOut"></div>
 </section>
@@ -581,12 +581,11 @@ async function arrivalAt(tripId,fromName,toName){
 }
 function icdUI(){
   const st=icdStations();
-  const cur=st[icdSt]?.name||'',alt=st[icdSt==='A'?'R':'A']?.name||'',w=n=>n.split(/[\s,]+/)[0];
-  $('icdSt').textContent=!cur?'Set your stations':alt&&w(cur)!==w(alt)?w(cur):cur;
-  const other=st[icdSt==='A'?'R':'A']?.name;$('icdSwap').setAttribute('aria-label',other?`Showing ${st[icdSt]?.name}. Switch to ${other}`:'Switch station');
+  const w=n=>n.split(/[\s,]+/)[0];
+  const lab=(n,m)=>!n?'':m&&w(n)!==w(m)?w(n):n;
+  for(const[k,id,def]of[['A','icdA','Morning'],['R','icdR','Afternoon']]){const n=st[k]?.name,o=st[k==='A'?'R':'A']?.name;$(id).textContent=lab(n,o)||def;$(id).title=n||def;$(id).setAttribute('aria-pressed',icdSt===k)}
 }
-$('icdSwap').onclick=()=>{icdSt=icdSt==='A'?'R':'A';loadIcd()};
-$('icdRefresh').onclick=()=>{tripCache.clear();loadIcd()};
+$('icdA').onclick=()=>{icdSt='A';loadIcd()};$('icdR').onclick=()=>{icdSt='R';loadIcd()};
 const localInput=d=>{d=new Date(d);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(11,16)};
 function setIcdTime(t){icdTime=t;$('icdNow').setAttribute('aria-pressed',!t);$('icdTime').value=localInput(t||Date.now());loadIcd()}
 $('icdTime').value=localInput(Date.now());
@@ -594,7 +593,8 @@ $('icdTime').addEventListener('change',()=>{const v=$('icdTime').value;if(!v)ret
   const[h,m]=v.split(':').map(Number),d=new Date();d.setHours(h,m,0,0);
   if(d<Date.now()-3*3600000)d.setDate(d.getDate()+1); // a time well before now means tomorrow
   setIcdTime(d)});
-$('icdNow').onclick=()=>setIcdTime(null);
+$('icdNow').title='Show trains from now and refresh';
+$('icdNow').onclick=()=>{tripCache.clear();setIcdTime(null)};
 $('icdOut').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b){e.stopPropagation();pageIcd(b.dataset.page,b)}},true);
 const icdFilter=list=>(list||[]).filter(s=>S().trains==='all'||/^ICD/i.test(lineName(s)));
 async function withArr(rows,st){await Promise.all(rows.map(async s=>{s._arr=st.other?await arrivalAt(s.tripId,st.name,st.other):undefined}));return rows}
@@ -642,7 +642,7 @@ function renderIcd(){
     return`<button class="icd${off?' canc':''}" data-i="${i}">
      <span><span class="t${late?' late':''}">${hm(p.departure||p.scheduledDeparture)}</span>${late?`<br><span class="was">${hm(p.scheduledDeparture)}</span>`:''}</span>
      <span><span class="pill" style="background:var(--rail)">${ico('rail')} ${esc(lineName(s))}</span> <b>${esc(s.headsign||'')}</b><br>
-      <span class="small muted">${a&&!a.cancelled?`Arrives ${esc(st.other)} ${hm(a.arrival||a.scheduledArrival)}`:''}</span>
+      <span class="small muted">${a&&!a.cancelled&&!canc?`Arrives ${esc(st.other)} ${hm(a.arrival||a.scheduledArrival)}`:''}</span>
       ${off?'<span class="tag sm">Cancelled</span>':late?'<span class="tag bad">Delayed</span>':''}</span>
      ${tr||sc?`<span class="plat ${tr&&sc&&tr!==sc?'chg':''}" title="${tr&&sc&&tr!==sc?'Platform changed from '+esc(sc):'Platform'}">${esc(tr||sc)}</span>`:'<span></span>'}
     </button>`}).join(''):`<p class="muted">No ${label} departures found in the next hours.</p>`)+
