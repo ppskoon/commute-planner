@@ -449,7 +449,7 @@ $('setForm').addEventListener('submit',e=>{
 });
 
 /* ---------- commute ---------- */
-let dir='out',lastCommute=[],timerC;
+let dir='out',lastCommute=[],timerC,CS={},commutePaged=false;
 $('dirOut').onclick=()=>{dir='out';$('dirOut').setAttribute('aria-pressed',true);$('dirBack').setAttribute('aria-pressed',false);loadCommute()};
 $('dirBack').onclick=()=>{dir='back';$('dirBack').setAttribute('aria-pressed',true);$('dirOut').setAttribute('aria-pressed',false);loadCommute()};
 $('refresh').onclick=()=>loadCommute();
@@ -467,18 +467,15 @@ async function loadCommute(){
   const from=dir==='out'?home:work,to=dir==='out'?work:home;
   const now=new Date();
   const jobs=[];
-  if(showTram)jobs.push(api('plan',{fromPlace:placeParam(from),toPlace:placeParam(to),time:now.toISOString(),transitModes:'RAIL,TRAM,SUBWAY,BUS,COACH',preTransitModes:'WALK',postTransitModes:'WALK',directModes:'WALK',numItineraries:4,detailedTransfers:true})
-    .then(d=>{const its=(d.itineraries||[]).filter(it=>transitLegs(it).length);lastCommute.A=its;$('cA').innerHTML=commuteCol('Tram + train',its,'A',it=>it.startTime)})
-    .catch(e=>$('cA').innerHTML=`<h3 style="margin:0 0 8px">Tram + train</h3>`+errBox(e)));
+  const base={postTransitModes:'WALK',directModes:'WALK',preTransitModes:'WALK',numItineraries:4,detailedTransfers:true};
+  if(showTram)CS.A={title:'Tram + train',params:{...base,fromPlace:placeParam(from),toPlace:placeParam(to),time:now.toISOString(),transitModes:'RAIL,TRAM,SUBWAY,BUS,COACH'},conv:it=>it};
   if(showBike){
     // Out: cycle home→station, then rail station→work. Back: rail work→station, then cycle home.
     const off=(s.bike+s.park)*60000;
-    const p=dir==='out'
-      ?{fromPlace:placeParam(station),toPlace:placeParam(work),time:new Date(+now+off).toISOString(),transitModes:'RAIL',preTransitModes:'WALK',postTransitModes:'WALK',directModes:'WALK',maxPreTransitTime:0,numItineraries:4,detailedTransfers:true}
-      :{fromPlace:placeParam(work),toPlace:placeParam(station),time:now.toISOString(),transitModes:'RAIL',preTransitModes:'WALK',postTransitModes:'WALK',directModes:'WALK',maxPostTransitTime:0,numItineraries:4,detailedTransfers:true};
-    jobs.push(api('plan',p).then(d=>{
-      let its=(d.itineraries||[]).filter(it=>transitLegs(it).length);
-      its=its.map(it=>{
+    CS.B={title:'Bike + train',params:dir==='out'
+      ?{...base,fromPlace:placeParam(station),toPlace:placeParam(work),time:new Date(+now+off).toISOString(),transitModes:'RAIL',maxPreTransitTime:0}
+      :{...base,fromPlace:placeParam(work),toPlace:placeParam(station),time:now.toISOString(),transitModes:'RAIL',maxPostTransitTime:0},
+     conv:it=>{
         const c={...it,legs:[...it.legs]};
         const bikeLeg={mode:'BIKE',duration:s.bike*60,from:{name:dir==='out'?home.name:station.name},to:{name:dir==='out'?station.name:home.name}};
         const parkLeg={mode:'WALK',duration:s.park*60,from:{name:station.name},to:{name:station.name}};
@@ -486,24 +483,45 @@ async function loadCommute(){
         else{const en=new Date(+new Date(it.endTime)+off).toISOString();parkLeg.startTime=it.endTime;parkLeg.to={name:'bike parking'};bikeLeg.startTime=new Date(+new Date(it.endTime)+s.park*60000).toISOString();c.legs=[...c.legs,parkLeg,bikeLeg];c.endTime=en}
         c.duration=(new Date(c.endTime)-new Date(c.startTime))/1000;
         return c;
-      }).filter(it=>new Date(it.startTime)>Date.now()-60000);
-      lastCommute.B=its;$('cB').innerHTML=commuteCol('Bike + train',its,'B',it=>it.startTime);
-    }).catch(e=>$('cB').innerHTML=`<h3 style="margin:0 0 8px">Bike + train</h3>`+errBox(e)));
+      }};
   }
+  commutePaged=false;
+  for(const k of Object.keys(CS))if((k==='A'&&showTram)||(k==='B'&&showBike))jobs.push(api('plan',CS[k].params).then(d=>{
+      const c=CS[k];c.prev=d.previousPageCursor;c.next=d.nextPageCursor;
+      c.its=(d.itineraries||[]).filter(it=>transitLegs(it).length).map(c.conv).filter(it=>new Date(it.startTime)>Date.now()-60000);
+      lastCommute[k]=c.its;$('c'+k).innerHTML=commuteCol(k);
+    }).catch(e=>$('c'+k).innerHTML=`<h3 style="margin:0 0 8px">${CS[k].title}</h3>`+errBox(e)));
   await Promise.all(jobs);
   markBest();
   $('upd').textContent='Updated '+hm(new Date());
-  timerC=setTimeout(()=>{if(!document.hidden&&!$('v-commute').hidden)loadCommute()},60000);
+  timerC=setTimeout(()=>{if(!document.hidden&&!$('v-commute').hidden&&!commutePaged)loadCommute()},60000);
 }
-function commuteCol(title,its,key){
-  if(!its.length)return`<h3 style="margin:0 0 8px">${title}</h3><div class="card muted">No connections found right now.</div>`;
-  const n=its[0];
+function commuteCol(key){
+  const c=CS[key],its=c.its||[],title=c.title;
+  const btn=(d,l)=>c[d==='earlier'?'prev':'next']?`<button class="btn" data-cpage="${d}" data-k="${key}" style="width:100%;margin:${d==='earlier'?'0 0 12px':'0'}">${l}</button>`:'';
+  if(!its.length)return`<h3 style="margin:0 0 8px">${title}</h3>${btn('earlier','Earlier')}<div class="card muted">No connections found right now.</div>${btn('later','Later')}`;
+  const n=its.find(it=>new Date(it.startTime)>Date.now()-60000)||its[0];
   return`<h3 style="margin:0 0 8px">${title}</h3>
   <div class="card" style="background:var(--brand);color:#fff;border-color:var(--brand)">
    <div class="leave">${leaveIn(n.startTime)}</div>
    <div style="color:var(--lime);margin-top:6px">Leave ${hm(n.startTime)} · arrive ${hm(n.endTime)} · ${dur(n.duration)}</div>
   </div>
-  ${its.map((it,i)=>itinCard(it,key+i,`<div class="row small" style="justify-content:space-between;margin-bottom:4px"><span class="muted">${leaveIn(it.startTime)}</span><span data-best="${key}${i}"></span></div>`)).join('')}`;
+  ${btn('earlier','Earlier')}
+  ${its.map((it,i)=>itinCard(it,key+i,`<div class="row small" style="justify-content:space-between;margin-bottom:4px"><span class="muted">${new Date(it.startTime)<Date.now()-60000?'Left at '+hm(it.startTime):leaveIn(it.startTime)}</span><span data-best="${key}${i}"></span></div>`)).join('')}
+  ${btn('later','Later')}`;
+}
+async function pageCommute(key,d,b){
+  const c=CS[key];b.disabled=true;b.innerHTML='<span class="spin"></span> Loading…';
+  try{
+    const r=await api('plan',{...c.params,pageCursor:c[d==='earlier'?'prev':'next']});
+    const its=(r.itineraries||[]).filter(it=>transitLegs(it).length).map(c.conv);
+    const have=new Set(c.its.map(it=>it.startTime+it.endTime));
+    let add=its.filter(it=>!have.has(it.startTime+it.endTime)).sort((x,y)=>new Date(x.startTime)-new Date(y.startTime));
+    add=d==='earlier'?add.slice(-4):add.slice(0,4);
+    if(d==='earlier'){c.its=[...add,...c.its];c.prev=r.previousPageCursor}else{c.its=[...c.its,...add];c.next=r.nextPageCursor}
+    commutePaged=true;clearTimeout(timerC);
+    lastCommute[key]=c.its;$('c'+key).innerHTML=commuteCol(key);markBest();
+  }catch(e){b.disabled=false;b.textContent='Could not load. Try again'}
 }
 function markBest(){
   const all=[...(lastCommute.A||[]).map((it,i)=>['A'+i,it]),...(lastCommute.B||[]).map((it,i)=>['B'+i,it])];
@@ -512,6 +530,7 @@ function markBest(){
   const el=document.querySelector(`[data-best="${best[0]}"]`);if(el)el.innerHTML='<span class="tag best">Earliest arrival</span>';
 }
 $('commuteOut').addEventListener('click',e=>{
+  const p=e.target.closest('[data-cpage]');if(p)return pageCommute(p.dataset.k,p.dataset.cpage,p);
   const b=e.target.closest('.trip');if(!b)return;
   const k=b.dataset.i,it=lastCommute[k[0]][+k.slice(1)];showItin(it);
 });
