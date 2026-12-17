@@ -300,9 +300,10 @@ function itinCard(it,i,extra=''){
   const cancelled=it.legs.some(l=>l.cancelled||l.from?.cancelled||l.to?.cancelled);
   return`<button class="card trip" data-i="${i}">
   ${extra}
-  <div class="times"><span><b>${hm(it.startTime)} → ${hm(it.endTime)}</b> ${depDelay}</span><span class="muted">${dur(it.duration)} · ${it.transfers} ${it.transfers===1?'transfer':'transfers'}</span></div>
+  <div class="times"><span><b>${hm(it.startTime)} → ${hm(it.endTime)}</b> ${depDelay}</span><span class="muted">${dur(it.duration)}</span></div>
   <div class="bar">${legs.map(l=>{const k=kind(l.mode);return`<span style="flex:${Math.max(l.duration||0,total*.04)};background:${COL[k]}" title="${NAME[k]}">${k==='walk'||k==='bike'?ico(k):esc(lineName(l)||NAME[k])}</span>`}).join('')}</div>
   <div class="legs">${tl.map((l,j)=>`${j?'<span class="muted">›</span>':''}<span class="pill" style="background:${COL[kind(l.mode)]}">${ico(kind(l.mode))} ${esc(lineName(l)||NAME[kind(l.mode)])}</span>`).join('')}
+  <span class="muted" style="margin-inline-start:auto">${it.transfers===0?'Direct':it.transfers+' '+(it.transfers===1?'transfer':'transfers')}</span><span style="flex-basis:100%;height:0"></span>
   ${first?`<span class="muted small">from ${esc(first.from.name)}</span> ${platHtml(first.from.track,first.from.scheduledTrack)}`:''}
   ${cancelled?'<span class="tag bad">Part cancelled</span>':''}</div>
   </button>`;
