@@ -145,6 +145,7 @@ svg.i{width:16px;height:16px;fill:currentColor;flex:none}
 <div class="row">
 <button class="chip" id="dirOut" aria-pressed="true">To work</button>
 <button class="chip" id="dirBack" aria-pressed="false">To home</button>
+<button class="chip" id="dirTom" aria-pressed="false">Tomorrow morning</button>
 </div>
 <div class="row"><span class="small muted" id="upd"></span><button class="btn" id="refresh">Refresh</button></div>
 </div>
@@ -209,6 +210,10 @@ svg.i{width:16px;height:16px;fill:currentColor;flex:none}
 <p class="small muted" style="margin:0 0 10px">Live departures from your morning station before the switch time, and from your afternoon station after it.</p>
 <div class="ac"><label for="sMorn">Morning: departures from</label><input id="sMorn" autocomplete="off" placeholder="Station"></div>
 <div class="ac" style="margin-top:10px"><label for="sAft">Afternoon: departures from</label><input id="sAft" autocomplete="off" placeholder="Station"></div>
+<div class="row" style="margin-top:10px">
+<div class="grow"><label for="sArrA">Tomorrow morning: arrive at work from</label><input id="sArrA" type="time" value="08:30"></div>
+<div class="grow"><label for="sArrB">until</label><input id="sArrB" type="time" value="09:00"></div>
+</div>
 <div class="row" style="margin-top:10px">
 <div class="grow"><label for="sSwitch">Switch to afternoon at</label><input id="sSwitch" type="time" value="12:00"></div>
 <div class="grow"><label for="sTrainType">Which trains</label><select id="sTrainType"><option value="icd">Only Intercity Direct</option><option value="all">All trains</option></select></div>
@@ -438,7 +443,7 @@ autocomplete($('sStation'),'station',null,true);
 autocomplete($('sTram'),'tram',null,true);
 autocomplete($('sMorn'),'morn',null,true);
 autocomplete($('sAft'),'aft',null,true);
-{const s=S();$('sBike').value=s.bike;$('sPark').value=s.park;$('sOptions').value=s.options;$('sSwitch').value=s.sw||'12:00';$('sTrainType').value=s.trains||'icd';$('sName').value=s.name||''}
+{const s=S();$('sBike').value=s.bike;$('sPark').value=s.park;$('sOptions').value=s.options;$('sSwitch').value=s.sw||'12:00';$('sTrainType').value=s.trains||'icd';$('sName').value=s.name||'';$('sArrA').value=s.arrA||'08:30';$('sArrB').value=s.arrB||'09:00'}
 $('setForm').addEventListener('submit',e=>{
   e.preventDefault();
   const miss=[];
@@ -448,16 +453,21 @@ $('setForm').addEventListener('submit',e=>{
     else if(!el.value.trim()){store.set(k,null)}
     else miss.push(el.previousElementSibling.textContent);
   }
-  store.set('settings',{bike:+$('sBike').value||10,park:+$('sPark').value||0,options:$('sOptions').value,sw:$('sSwitch').value||'12:00',trains:$('sTrainType').value,name:$('sName').value.trim()});greet();
+  store.set('settings',{bike:+$('sBike').value||10,park:+$('sPark').value||0,options:$('sOptions').value,sw:$('sSwitch').value||'12:00',trains:$('sTrainType').value,name:$('sName').value.trim(),arrA:$('sArrA').value||'08:30',arrB:$('sArrB').value||'09:00'});greet();
   $('setMsg').textContent=miss.length?`Pick a suggestion from the list for: ${miss.join(', ')}.`:'Saved.';
   renderPins();
   if(!miss.length)setTimeout(()=>show(store.get('morn')||store.get('aft')?'icd':'commute'),400);
 });
 
 /* ---------- commute ---------- */
-let dir='out',lastCommute=[],timerC,CS={},commutePaged=false;
-$('dirOut').onclick=()=>{dir='out';$('dirOut').setAttribute('aria-pressed',true);$('dirBack').setAttribute('aria-pressed',false);loadCommute()};
-$('dirBack').onclick=()=>{dir='back';$('dirBack').setAttribute('aria-pressed',true);$('dirOut').setAttribute('aria-pressed',false);loadCommute()};
+let dir='out',tom=false,lastCommute=[],timerC,CS={},commutePaged=false;
+const dirUI=()=>{$('dirOut').setAttribute('aria-pressed',!tom&&dir==='out');$('dirBack').setAttribute('aria-pressed',!tom&&dir==='back');$('dirTom').setAttribute('aria-pressed',tom)};
+$('dirOut').onclick=()=>{dir='out';tom=false;dirUI();loadCommute()};
+$('dirBack').onclick=()=>{dir='back';tom=false;dirUI();loadCommute()};
+$('dirTom').onclick=()=>{dir='out';tom=true;dirUI();loadCommute()};
+// tomorrow's arrival window, from Settings (default 08:30-09:00)
+const tomWindow=()=>{const s=S(),at=hhmm=>{const[h,m]=hhmm.split(':').map(Number),d=new Date();d.setDate(d.getDate()+1);d.setHours(h,m||0,0,0);return d};
+  let a=at(s.arrA||'08:30'),b=at(s.arrB||'09:00');if(b<=a)b=new Date(+a+30*60000);return[a,b]};
 $('refresh').onclick=()=>loadCommute();
 {const h=new Date().getHours();if(h>=13){dir='back';$('dirBack').setAttribute('aria-pressed',true);$('dirOut').setAttribute('aria-pressed',false)}}
 
@@ -471,15 +481,16 @@ async function loadCommute(){
   const showTram=s.options!=='bike',showBike=s.options!=='tram'&&station;
   out.innerHTML=`<div class="cols">${showTram?`<div id="cA">${loading('Tram + train…')}</div>`:''}${showBike?`<div id="cB">${loading('Bike + train…')}</div>`:''}</div>${s.options!=='tram'&&!station?'<p class="small muted">Add the station you cycle to in Settings to compare bike + train.</p>':''}`;
   const from=dir==='out'?home:work,to=dir==='out'?work:home;
-  const now=new Date();
+  const[wA,wB]=tomWindow();
+  const now=tom?wB:new Date();
   const jobs=[];
-  const base={postTransitModes:'WALK',directModes:'WALK',preTransitModes:'WALK',numItineraries:4,detailedTransfers:true};
+  const base={postTransitModes:'WALK',directModes:'WALK',preTransitModes:'WALK',numItineraries:tom?8:4,detailedTransfers:true,...(tom?{arriveBy:true}:{})};
   if(showTram)CS.A={title:'Tram + train',params:{...base,fromPlace:placeParam(from),toPlace:placeParam(to),time:now.toISOString(),transitModes:'RAIL,TRAM,SUBWAY,BUS,COACH'},conv:it=>it};
   if(showBike){
     // Out: cycle home→station, then rail station→work. Back: rail work→station, then cycle home.
     const off=(s.bike+s.park)*60000;
     CS.B={title:'Bike + train',params:dir==='out'
-      ?{...base,fromPlace:placeParam(station),toPlace:placeParam(work),time:new Date(+now+off).toISOString(),transitModes:'RAIL',maxPreTransitTime:0}
+      ?{...base,fromPlace:placeParam(station),toPlace:placeParam(work),time:new Date(tom?+now:+now+off).toISOString(),transitModes:'RAIL',maxPreTransitTime:0}
       :{...base,fromPlace:placeParam(work),toPlace:placeParam(station),time:now.toISOString(),transitModes:'RAIL',maxPostTransitTime:0},
      conv:it=>{
         const c={...it,legs:[...it.legs]};
@@ -494,17 +505,29 @@ async function loadCommute(){
   commutePaged=false;
   for(const k of Object.keys(CS))if((k==='A'&&showTram)||(k==='B'&&showBike))jobs.push(api('plan',CS[k].params).then(d=>{
       const c=CS[k];c.prev=d.previousPageCursor;c.next=d.nextPageCursor;
-      c.its=(d.itineraries||[]).filter(it=>transitLegs(it).length).map(c.conv).filter(it=>new Date(it.startTime)>Date.now()-60000);
+      c.its=(d.itineraries||[]).filter(it=>transitLegs(it).length).map(c.conv);
+      if(tom){c.its=c.its.filter(it=>{const e=new Date(it.endTime);return e>=wA&&e<=wB}).sort((x,y)=>new Date(x.startTime)-new Date(y.startTime));c.prev=c.next=null}
+      else c.its=c.its.filter(it=>new Date(it.startTime)>Date.now()-60000);
       lastCommute[k]=c.its;$('c'+k).innerHTML=commuteCol(k);
     }).catch(e=>$('c'+k).innerHTML=`<h3 style="margin:0 0 8px">${CS[k].title}</h3>`+errBox(e)));
   await Promise.all(jobs);
   markBest();
   $('upd').textContent='Updated '+hm(new Date());
-  timerC=setTimeout(()=>{if(!document.hidden&&!$('v-commute').hidden&&!commutePaged)loadCommute()},60000);
+  if(!tom)timerC=setTimeout(()=>{if(!document.hidden&&!$('v-commute').hidden&&!commutePaged)loadCommute()},60000);
 }
 function commuteCol(key){
   const c=CS[key],its=c.its||[],title=c.title;
   const btn=(d,l)=>c[d==='earlier'?'prev':'next']?`<button class="btn" data-cpage="${d}" data-k="${key}" style="width:100%;margin:${d==='earlier'?'0 0 12px':'0'}">${l}</button>`:'';
+  const[wA,wB]=tomWindow(),day=wA.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+  if(tom){
+    const head=`<h3 style="margin:0 0 8px">${title}</h3><p class="small muted" style="margin:0 0 8px">Tomorrow, ${day} · arrive ${hm(wA)}–${hm(wB)}</p>`;
+    if(!its.length)return head+'<div class="card muted">No connections arrive in this window.</div>';
+    const l=its[its.length-1];
+    return head+`<div class="card" style="background:var(--brand);color:#fff;border-color:var(--brand)">
+     <div class="leave">Leave by ${hm(l.startTime)}</div>
+     <div style="color:var(--lime);margin-top:6px">Latest option · arrive ${hm(l.endTime)} · ${dur(l.duration)}</div></div>
+    ${its.map((it,i)=>itinCard(it,key+i,`<div class="row small" style="justify-content:space-between;margin-bottom:4px"><span class="muted">Leave ${hm(it.startTime)}</span><span data-best="${key}${i}"></span></div>`)).join('')}`;
+  }
   if(!its.length)return`<h3 style="margin:0 0 8px">${title}</h3>${btn('earlier','Earlier')}<div class="card muted">No connections found right now.</div>${btn('later','Later')}`;
   const n=its.find(it=>new Date(it.startTime)>Date.now()-60000)||its[0];
   return`<h3 style="margin:0 0 8px">${title}</h3>
