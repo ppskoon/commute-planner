@@ -559,8 +559,9 @@ async function pageCommute(key,d,b){
 function markBest(){
   const all=[...(lastCommute.A||[]).map((it,i)=>['A'+i,it]),...(lastCommute.B||[]).map((it,i)=>['B'+i,it])];
   if(!all.length)return;
-  const best=all.reduce((a,b)=>new Date(b[1].endTime)<new Date(a[1].endTime)?b:a);
-  const el=document.querySelector(`[data-best="${best[0]}"]`);if(el)el.innerHTML='<span class="tag best">Earliest arrival</span>';
+  document.querySelectorAll('[data-best]').forEach(e=>e.innerHTML='');
+  const best=all.reduce((a,b)=>b[1].duration<a[1].duration?b:a);
+  const el=document.querySelector(`[data-best="${best[0]}"]`);if(el)el.innerHTML='<span class="tag best">Shortest</span>';
 }
 $('commuteOut').addEventListener('click',e=>{
   const p=e.target.closest('[data-cpage]');if(p)return pageCommute(p.dataset.k,p.dataset.cpage,p);
