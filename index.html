@@ -374,8 +374,9 @@ async function legDetail(leg){
   const id=`lg${Math.random().toString(36).slice(2)}`;
   const head=`<div class="row"><span class="pill" style="background:${COL[k]}">${ico(k)} ${esc(lineName(leg)||NAME[k])}</span><b>${esc(leg.headsign?'to '+leg.headsign:'')}</b></div>
   <div class="small muted" style="margin-top:4px">${esc([NAME[k]+(leg.tripShortName&&leg.tripShortName!==lineName(leg)?' '+leg.tripShortName:''),leg.agencyName,dur(leg.duration),leg.realTime?'live times':'scheduled times'].filter(Boolean).join(' · '))}</div>`;
-  return`<div class="leg" style="--c:${COL[k]}">${head}<div id="${id}">${stopRows(leg)}</div>
-  ${leg.tripId?`<button class="chip" style="margin-top:6px" data-trip="${esc(leg.tripId)}" data-target="${id}">Show full route of this ${NAME[k].toLowerCase()}</button>`:''}</div>`;
+  const rows=stopRows(leg),folded=rows.includes('data-fold');
+  return`<div class="leg" style="--c:${COL[k]}">${head}<div id="${id}">${rows}</div>
+  ${leg.tripId?`<button class="chip" style="margin-top:6px" data-trip="${esc(leg.tripId)}" data-target="${id}"${folded?' hidden':''}>Show full route of this ${NAME[k].toLowerCase()}</button>`:''}</div>`;
 }
 
 let dlgLeg={};
@@ -410,6 +411,9 @@ $('dBody').addEventListener('click',e=>{
   const f=e.target.closest('[data-fold]');if(!f)return;
   const open=f.getAttribute('aria-expanded')!=='true';f.setAttribute('aria-expanded',open);
   $('dBody').querySelectorAll(`[data-g="${f.dataset.fold}"]`).forEach(li=>li.hidden=!open);
+  // the full-route button only shows while this leg's stops are unfolded
+  const leg=f.closest('.leg'),full=leg?.querySelector('[data-trip]');
+  if(full)full.hidden=!leg.querySelector('[data-fold][aria-expanded=true]');
 });
 $('dBody').addEventListener('click',async e=>{
   const b=e.target.closest('[data-trip]');if(!b)return;
