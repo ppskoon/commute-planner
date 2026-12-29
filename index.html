@@ -203,7 +203,7 @@ svg.i{width:16px;height:16px;fill:currentColor;flex:none}
 <div class="grow"><label for="sPark">Parking + walk to platform (min)</label><input id="sPark" type="number" min="0" max="20" value="4"></div>
 </div>
 <div class="row" style="margin-top:10px">
-<div class="grow"><label for="sXfer">Tram or metro ↔ train at your stations (min)</label><input id="sXfer" type="number" min="0" max="20" value="5"></div>
+<div class="grow"><label for="sXfer">Change between tram or metro and train (min)</label><input id="sXfer" type="number" min="0" max="20" value="5"></div>
 </div>
 <div class="row" style="margin-top:10px">
 <div class="grow"><label for="sOptions">Options to show</label>
@@ -240,6 +240,8 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem('cp.'+k))??d}ca
 
 /* ---------- API ---------- */
 async function api(path,params){
+  // let the planner itself allow the set change time, so it offers connections that work
+  if(path==='plan'&&params.minTransferTime==null){const x=S().xfer??5;if(x)params={...params,minTransferTime:x}}
   const u=new URL(API+path);
   for(const[k,v]of Object.entries(params))if(v!==undefined&&v!==null&&v!=='')u.searchParams.set(k,v);
   const r=await fetch(u);
@@ -320,16 +322,15 @@ function autocomplete(inp,key,onPick,stopsOnly){
 
 /* ---------- itinerary rendering ---------- */
 const transitLegs=it=>it.legs.filter(l=>!['walk','bike'].includes(kind(l.mode)));
-// Changing between tram/metro and train at the user's own stations takes longer than the planner assumes:
-// drop connections that leave less than the set transfer time there (Settings, default 5 min).
+// Changing between tram/metro and train takes longer than the planner assumes:
+// drop connections that leave less than the set transfer time (Settings, default 5 min).
 function okTransfers(it){
   const need=(S().xfer??5)*60000;if(!need)return true;
-  const mine=new Set(['morn','aft','station'].map(k=>store.get(k)?.name).filter(Boolean).map(n=>norm(cleanName(n))));
   const L=transitLegs(it),local=l=>['tram','metro'].includes(kind(l.mode));
   for(let i=1;i<L.length;i++){
     const a=L[i-1],b=L[i];
-    const at=kind(a.mode)==='rail'&&local(b)?a.to.name:local(a)&&kind(b.mode)==='rail'?b.from.name:null;
-    if(at&&mine.has(norm(at))&&new Date(b.startTime)-new Date(a.endTime)<need)return false;
+    const change=(kind(a.mode)==='rail'&&local(b))||(local(a)&&kind(b.mode)==='rail');
+    if(change&&new Date(b.startTime)-new Date(a.endTime)<need)return false;
   }
   return true;
 }
