@@ -203,6 +203,9 @@ svg.i{width:16px;height:16px;fill:currentColor;flex:none}
 <div class="grow"><label for="sPark">Parking + walk to platform (min)</label><input id="sPark" type="number" min="0" max="20" value="4"></div>
 </div>
 <div class="row" style="margin-top:10px">
+<div class="grow"><label for="sXfer">Tram or metro ↔ train at your stations (min)</label><input id="sXfer" type="number" min="0" max="20" value="5"></div>
+</div>
+<div class="row" style="margin-top:10px">
 <div class="grow"><label for="sOptions">Options to show</label>
 <select id="sOptions"><option value="both">Show tram + train and bike + train</option><option value="tram">Only tram + train</option><option value="bike">Only bike + train</option></select></div>
 </div>
@@ -317,6 +320,20 @@ function autocomplete(inp,key,onPick,stopsOnly){
 
 /* ---------- itinerary rendering ---------- */
 const transitLegs=it=>it.legs.filter(l=>!['walk','bike'].includes(kind(l.mode)));
+// Changing between tram/metro and train at the user's own stations takes longer than the planner assumes:
+// drop connections that leave less than the set transfer time there (Settings, default 5 min).
+function okTransfers(it){
+  const need=(S().xfer??5)*60000;if(!need)return true;
+  const mine=new Set(['morn','aft','station'].map(k=>store.get(k)?.name).filter(Boolean).map(n=>norm(cleanName(n))));
+  const L=transitLegs(it),local=l=>['tram','metro'].includes(kind(l.mode));
+  for(let i=1;i<L.length;i++){
+    const a=L[i-1],b=L[i];
+    const at=kind(a.mode)==='rail'&&local(b)?a.to.name:local(a)&&kind(b.mode)==='rail'?b.from.name:null;
+    if(at&&mine.has(norm(at))&&new Date(b.startTime)-new Date(a.endTime)<need)return false;
+  }
+  return true;
+}
+const usable=list=>(list||[]).filter(it=>transitLegs(it).length&&okTransfers(it));
 function itinCard(it,i,extra=''){
   const legs=it.legs,total=legs.reduce((s,l)=>s+(l.duration||0),0)||1;
   const tl=transitLegs(it);
@@ -447,7 +464,7 @@ autocomplete($('sStation'),'station',null,true);
 autocomplete($('sTram'),'tram',null,true);
 autocomplete($('sMorn'),'morn',null,true);
 autocomplete($('sAft'),'aft',null,true);
-{const s=S();$('sBike').value=s.bike;$('sPark').value=s.park;$('sOptions').value=s.options;$('sSwitch').value=s.sw||'12:00';$('sTrainType').value=s.trains||'icd';$('sName').value=s.name||'';$('sArrA').value=s.arrA||'08:30';$('sArrB').value=s.arrB||'09:00'}
+{const s=S();$('sBike').value=s.bike;$('sPark').value=s.park;$('sOptions').value=s.options;$('sSwitch').value=s.sw||'12:00';$('sTrainType').value=s.trains||'icd';$('sName').value=s.name||'';$('sArrA').value=s.arrA||'08:30';$('sArrB').value=s.arrB||'09:00';$('sXfer').value=s.xfer??5}
 $('setForm').addEventListener('submit',e=>{
   e.preventDefault();
   const miss=[];
@@ -457,7 +474,7 @@ $('setForm').addEventListener('submit',e=>{
     else if(!el.value.trim()){store.set(k,null)}
     else miss.push(el.previousElementSibling.textContent);
   }
-  store.set('settings',{bike:+$('sBike').value||10,park:+$('sPark').value||0,options:$('sOptions').value,sw:$('sSwitch').value||'12:00',trains:$('sTrainType').value,name:$('sName').value.trim(),arrA:$('sArrA').value||'08:30',arrB:$('sArrB').value||'09:00'});greet();
+  store.set('settings',{bike:+$('sBike').value||10,park:+$('sPark').value||0,options:$('sOptions').value,sw:$('sSwitch').value||'12:00',trains:$('sTrainType').value,name:$('sName').value.trim(),arrA:$('sArrA').value||'08:30',arrB:$('sArrB').value||'09:00',xfer:$('sXfer').value===''?5:+$('sXfer').value});greet();
   $('setMsg').textContent=miss.length?`Pick a suggestion from the list for: ${miss.join(', ')}.`:'Saved.';
   renderPins();
   if(!miss.length)setTimeout(()=>show(store.get('morn')||store.get('aft')?'icd':'commute'),400);
@@ -488,7 +505,7 @@ async function loadCommute(){
   const[wA,wB]=tomWindow();
   const now=tom?wB:new Date();
   const jobs=[];
-  const base={postTransitModes:'WALK',directModes:'WALK',preTransitModes:'WALK',numItineraries:tom?8:4,detailedTransfers:true,...(tom?{arriveBy:true}:{})};
+  const base={postTransitModes:'WALK',directModes:'WALK',preTransitModes:'WALK',numItineraries:tom?8:6,detailedTransfers:true,...(tom?{arriveBy:true}:{})};
   if(showTram)CS.A={title:'Tram + train',params:{...base,fromPlace:placeParam(from),toPlace:placeParam(to),time:now.toISOString(),transitModes:'RAIL,TRAM,SUBWAY,BUS,COACH'},conv:it=>it};
   if(showBike){
     // Out: cycle home→station, then rail station→work. Back: rail work→station, then cycle home.
@@ -509,7 +526,7 @@ async function loadCommute(){
   commutePaged=false;
   for(const k of Object.keys(CS))if((k==='A'&&showTram)||(k==='B'&&showBike))jobs.push(api('plan',CS[k].params).then(d=>{
       const c=CS[k];c.prev=d.previousPageCursor;c.next=d.nextPageCursor;
-      c.its=(d.itineraries||[]).filter(it=>transitLegs(it).length).map(c.conv);
+      c.its=usable(d.itineraries).map(c.conv);
       if(tom){c.its=c.its.filter(it=>{const e=new Date(it.endTime);return e>=wA&&e<=wB}).sort((x,y)=>new Date(x.startTime)-new Date(y.startTime));c.prev=c.next=null}
       else c.its=c.its.filter(it=>new Date(it.startTime)>Date.now()-60000);
       lastCommute[k]=c.its;$('c'+k).innerHTML=commuteCol(k);
@@ -547,7 +564,7 @@ async function pageCommute(key,d,b){
   const c=CS[key];b.disabled=true;b.innerHTML='<span class="spin"></span> Loading…';
   try{
     const r=await api('plan',{...c.params,pageCursor:c[d==='earlier'?'prev':'next']});
-    const its=(r.itineraries||[]).filter(it=>transitLegs(it).length).map(c.conv);
+    const its=usable(r.itineraries).map(c.conv);
     const have=new Set(c.its.map(it=>it.startTime+it.endTime));
     let add=its.filter(it=>!have.has(it.startTime+it.endTime)).sort((x,y)=>new Date(x.startTime)-new Date(y.startTime));
     add=d==='earlier'?add.slice(-4):add.slice(0,4);
@@ -587,14 +604,14 @@ $('planForm').addEventListener('submit',async e=>{
   const acc=$('pAccess').value;
   planReq={fromPlace:placeParam(f),toPlace:placeParam(t),time:new Date($('pTime').value||Date.now()).toISOString(),arriveBy:$('pWhen').value==='arr',transitModes:modes,preTransitModes:acc,postTransitModes:'WALK',directModes:acc,maxPreTransitTime:acc==='BIKE'?1800:900,numItineraries:6,detailedTransfers:true};
   out.innerHTML=loading('Finding connections…');
-  try{const d=await api('plan',planReq);planRes=d.itineraries||[];planReq.next=d.nextPageCursor;planReq.prev=d.previousPageCursor;renderPlan()}
+  try{const d=await api('plan',planReq);planRes=usable(d.itineraries);planReq.next=d.nextPageCursor;planReq.prev=d.previousPageCursor;renderPlan()}
   catch(err){out.innerHTML=errBox(err)}
 });
 function renderPlan(){
   const out=$('planOut');
   if(!planRes.length){out.innerHTML='<div class="card muted">No connections found. Try another time or allow more types of transport.</div>';return}
   out.innerHTML=`${planReq.prev?'<button class="btn" id="pPrev" style="width:100%;margin-bottom:12px">Earlier</button>':''}${planRes.map((it,i)=>itinCard(it,i)).join('')}${planReq.next?'<button class="btn" id="pNext" style="width:100%">Later</button>':''}`;
-  const page=async(cur,where)=>{try{const d=await api('plan',{...planReq,next:undefined,prev:undefined,pageCursor:cur});const its=d.itineraries||[];
+  const page=async(cur,where)=>{try{const d=await api('plan',{...planReq,next:undefined,prev:undefined,pageCursor:cur});const its=usable(d.itineraries);
     if(where==='next'){planRes=[...planRes,...its];planReq.next=d.nextPageCursor}else{planRes=[...its,...planRes];planReq.prev=d.previousPageCursor}renderPlan()}catch(e){out.insertAdjacentHTML('beforeend',errBox(e))}};
   $('pPrev')?.addEventListener('click',()=>page(planReq.prev,'prev'));
   $('pNext')?.addEventListener('click',()=>page(planReq.next,'next'));
